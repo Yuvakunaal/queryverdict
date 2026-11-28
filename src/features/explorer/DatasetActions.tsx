@@ -34,7 +34,8 @@ export function DatasetActions({ entry, qualified, registry, imports, announcer,
   const picker = useRef<HTMLInputElement>(null);
   const present = isPresent(entry);
   const canPreview = present && entry.kind === 'table';
-  const lost = entry.origin === 'imported' && (entry.state === 'needs-reimport' || entry.state === 'failed');
+  // Imported and demo tables keep their File in this tab, so both can be re-imported after a restart.
+  const lost = entry.origin !== 'sql' && (entry.state === 'needs-reimport' || entry.state === 'failed');
   const name = copyText(entry.relation, qualified && entry.identity ? entry.identity : undefined);
 
   const copy = async () => {
@@ -64,7 +65,7 @@ export function DatasetActions({ entry, qualified, registry, imports, announcer,
   };
 
   const removeText = present
-    ? `This drops the ${entry.kind === 'view' ? 'view' : 'table'} ${name} from this browser session. Queries that use it will fail.${entry.origin === 'imported' ? ' The imported data is discarded; import the file again to restore it.' : ''}`
+    ? `This drops the ${entry.kind === 'view' ? 'view' : 'table'} ${name} from this browser session. Queries that use it will fail.${entry.origin === 'imported' ? ' The imported data is discarded; import the file again to restore it.' : entry.origin === 'demo' ? ' Load the demo again to restore it.' : ''}`
     : `${name} is no longer in the engine. This removes it from the list and forgets the original file.`;
 
   return (
@@ -79,6 +80,8 @@ export function DatasetActions({ entry, qualified, registry, imports, announcer,
           <Button className="btn-small" onClick={() => void reimport()} disabled={!engineReady || busy !== null}>
             Re-import
           </Button>
+          {entry.origin === 'imported' ? (
+          <>
           <Button className="btn-small" onClick={() => picker.current?.click()} disabled={!engineReady || busy !== null}>
             Choose file again
           </Button>
@@ -96,6 +99,8 @@ export function DatasetActions({ entry, qualified, registry, imports, announcer,
               announcer.announce(`Importing ${f.name} as ${entry.relation}.`);
             }}
           />
+          </>
+          ) : null}
         </>
       ) : null}
       <span className="actions-spacer" />

@@ -62,9 +62,9 @@ export const STAGE: Record<ImportStage, string> = {
   queued: 'Queued', checking: 'Checking', reading: 'Reading the file', committing: 'Saving the table', done: 'Imported', failed: 'Failed', cancelled: 'Cancelled',
 };
 
-/** Bytes the registry counts against the combined import limit (same rule as the M03 registry). */
+/** Bytes the registry counts against the combined import limit (same rule as the M03 registry; demo tables count too). */
 export function importedBytes(entries: readonly DatasetEntry[]): number {
-  return entries.filter((e) => e.origin === 'imported' && (e.state === 'ready' || e.state === 'missing' || e.state === 'changed')).reduce((s, e) => s + (e.source?.bytes ?? 0), 0);
+  return entries.filter((e) => e.origin !== 'sql' && (e.state === 'ready' || e.state === 'missing' || e.state === 'changed')).reduce((s, e) => s + (e.source?.bytes ?? 0), 0);
 }
 
 export interface FileReview {

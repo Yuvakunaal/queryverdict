@@ -4,6 +4,8 @@ import type { DataEpoch, Generation, OperationHandle } from '../engine/types';
 
 export type DatasetFormat = 'csv' | 'parquet';
 export type DatasetOrigin = 'imported' | 'sql' | 'demo';
+/** Origins of tables the registry imported from a File (re-importable after an engine restart). */
+export type FileOrigin = Exclude<DatasetOrigin, 'sql'>;
 /**
  * ready: present and unchanged · needs-reimport: lost when the engine was replaced ·
  * missing: dropped or renamed by SQL · changed: same name, different table identity (replaced by
@@ -49,8 +51,13 @@ export interface ImportProgress {
   readonly reason?: string;
 }
 
+export interface ImportOptions {
+  /** 'demo' for the bundled synthetic demonstration tables (M13); 'imported' (default) for user files. */
+  readonly origin?: FileOrigin;
+}
+
 export interface Importer {
-  import(reqs: readonly ImportRequest[]): { handles: readonly OperationHandle<DatasetEntry>[]; progress: Store<readonly ImportProgress[]> };
+  import(reqs: readonly ImportRequest[], options?: ImportOptions): { handles: readonly OperationHandle<DatasetEntry>[]; progress: Store<readonly ImportProgress[]> };
 }
 
 export interface DatasetRegistry extends Store<readonly DatasetEntry[]> {
@@ -100,6 +107,8 @@ export interface TrackedImport {
   readonly identity: { readonly database: string; readonly schema: string; readonly oid: string };
   readonly source: { readonly fileName: string; readonly bytes: number; readonly format: DatasetFormat };
   readonly file: File;
+  /** Where the File came from: a user's file (default) or the bundled demo (M13). */
+  readonly origin?: FileOrigin;
   readonly generation: Generation;
   readonly rowCount: string;
   readonly rowCountEpoch: DataEpoch;

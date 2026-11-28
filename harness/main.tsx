@@ -6,6 +6,8 @@ import { App } from '../src/app/App';
 import { ErrorBoundary } from '../src/app/ErrorBoundary';
 import { browserDarkSchemeQuery, createUiPrefsStore } from '../src/stores/uiPrefsStore';
 import { createWorkspaceStore } from '../src/stores/workspaceStore';
+import { createNavigation, fixedNavigation } from '../src/stores/navigation';
+import { createDemoStore } from '../src/stores/demoStore';
 import { EditorFixture } from './editor';
 import { engineHarness, faults, FaultyDriver } from './engine';
 import './datasets';
@@ -17,6 +19,7 @@ import '../src/styles/explorer.css';
 import '../src/styles/workspace.css';
 import '../src/styles/results.css';
 import '../src/styles/verdict.css';
+import '../src/styles/landing.css';
 
 /** Module-level fault switch, flipped by the fixture buttons (test-only). */
 const fault = { broken: false };
@@ -48,9 +51,11 @@ if (root && view === 'app-faulty') {
   faults.failStatement = 'SET enable_external_access = false';
   const runtime = engineHarness.createEngineRuntime(engineHarness.DEFAULT_PROFILE, new FaultyDriver());
   runtime.start();
+  const workspace = createWorkspaceStore();
+  const demo = createDemoStore({ datasets: runtime.datasets, workspace, expectations: runtime.expectations, announcer: runtime.announcer });
   createRoot(root).render(
     <StrictMode>
-      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={createWorkspaceStore()} />
+      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={workspace} navigation={fixedNavigation('workspace')} demo={demo} />
     </StrictMode>,
   );
 } else if (root && view === 'app') {
@@ -76,11 +81,16 @@ if (root && view === 'app-faulty') {
   const runtime = engineHarness.createEngineRuntime(profile, new FaultyDriver());
   runtime.start();
   const workspace = createWorkspaceStore();
+  const demo = createDemoStore({ datasets: runtime.datasets, workspace, expectations: runtime.expectations, announcer: runtime.announcer });
+  // `&landing=1`: the page follows the URL hash like production (landing first); otherwise the
+  // workspace only, as before M13.
+  const navigation = params.get('landing') === '1' ? createNavigation(window) : fixedNavigation('workspace');
   (window as unknown as { __qvApp: typeof runtime }).__qvApp = runtime;
   (window as unknown as { __qvWorkspace: typeof workspace }).__qvWorkspace = workspace;
+  (window as unknown as { __qvDemo: typeof demo }).__qvDemo = demo;
   createRoot(root).render(
     <StrictMode>
-      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={workspace} />
+      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={workspace} navigation={navigation} demo={demo} />
     </StrictMode>,
   );
 } else if (root && view === 'editor') {

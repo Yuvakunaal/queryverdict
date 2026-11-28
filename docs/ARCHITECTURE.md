@@ -210,7 +210,7 @@ Each store is a small class exposing `getSnapshot()` / `subscribe()` for `useSyn
 | `datasetStore` | inventory entries (§10.4) | DatasetRegistry |
 | `operationStore` | queued/active/terminal operations with kind, identity, timings (local clock only) | EngineSession, services |
 | `reportStore` | the current Verdict report + its staleness evaluation; the current result set | QueryRunner, VerdictService |
-| `uiPrefsStore` | theme, density, layout sizes; **session-only** (§18) | settings UI |
+| `uiPrefsStore` | theme, density, layout sizes; **session-only** except the theme choice (§18.1, P-124) | settings UI |
 
 React StrictMode double-mounting must not create two engines: the session is created once per page in `app/bootstrap.ts` outside React, and React components only subscribe (lesson from the spike's StrictMode defect, PROGRESS 2026-11-25).
 
@@ -613,7 +613,7 @@ Historical reports never present a current violation (UI_SPECIFICATION §4).
 
 ### 18.1 Persistence
 
-P0 persists **nothing** across reloads: no datasets, SQL, results, reports or preferences (PRD QV-SEC-003; theme persistence awaits a privacy decision). The only browser storage touched is the HTTP cache for static assets. A **Reset session** action disposes the engine, clears stores and drops `File` references.
+P0 persists **nothing** across reloads: no datasets, SQL, results, reports or preferences (PRD QV-SEC-003), with **one exception decided by the maintainer on 2026-11-28 (DECISIONS P-124):** an explicit Light or Dark theme choice is kept in `localStorage` under the single key `queryverdict.theme` (choosing System removes it). Apart from that key, the only browser storage touched is the HTTP cache for static assets. A **Reset session** action disposes the engine, clears stores and drops `File` references.
 
 ### 18.2 Export and replay
 
@@ -724,4 +724,4 @@ Facts this architecture relies on, checked against primary sources by a research
 3. Editor: run E9 in M05 (AM-013).
 4. Licence choice (blocks any deployment, including the M02 walking skeleton).
 5. Run SQL deadline policy (none by default proposed).
-6. Theme preference persistence (session-only proposed).
+6. Theme preference persistence. *Decided (P-124): the Light/Dark choice is kept in one localStorage key; everything else is session-only.*

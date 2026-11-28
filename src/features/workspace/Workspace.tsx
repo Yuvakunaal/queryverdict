@@ -14,6 +14,8 @@ import { splitStatements, statementAt } from '../../core/query/sqlText';
 import { isAnalysisActive, type AnalysisState } from '../../stores/analysisStore';
 import { VerdictPanel } from '../verdict/VerdictPanel';
 import { answerFor } from '../verdict/answer';
+import type { DemoStore } from '../../stores/demoStore';
+import { DemoPanel } from '../demo/DemoPanel';
 
 export const EDITOR_INPUT_ID = 'sql-editor-input';
 const OUTPUT_VIEW_ID = 'ws-output-view';
@@ -49,9 +51,15 @@ export interface WorkspaceProps {
   readonly workspace: WorkspaceStore;
   /** Set to a function that shows and focuses the editor (used by the skip link). */
   readonly focusEditorRef?: MutableRefObject<(() => void) | null>;
+  /** The bundled demo (M13): its load state and the request to load it (which may ask first). */
+  readonly demo: DemoStore;
+  readonly onLoadDemo: (opener: HTMLElement) => void;
 }
 
-export function Workspace({ runtime, workspace, focusEditorRef }: WorkspaceProps) {
+export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo }: WorkspaceProps) {
+  const demoState = useSyncExternalStore(demo.subscribe, demo.getSnapshot);
+  const datasetEntries = useSyncExternalStore(runtime.datasets.registry.subscribe, runtime.datasets.registry.getSnapshot);
+  const demoPresent = datasetEntries.filter((e) => e.origin === 'demo' && e.state === 'ready').length >= 2;
   const state = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot);
   const query = useSyncExternalStore(runtime.queries.subscribe, runtime.queries.getSnapshot);
   const running = isActive(query.state);
@@ -122,7 +130,12 @@ export function Workspace({ runtime, workspace, focusEditorRef }: WorkspaceProps
     workspace.setOutput('dataset');
     setNarrowView('dataset');
   }, [workspace]);
-  const explorer = useExplorer(runtime, { onSelect });
+  const explorer = useExplorer(runtime, { onSelect, onLoadDemo });
+  // While nothing has been run, the Results view shows the demo's next steps once it is loaded,
+  // or else the getting-started block.
+  const demoPanel = <DemoPanel state={demoState} present={demoPresent} />;
+  // Loading and failures are in the always-visible DemoNotice; this panel only lists next steps.
+  const showDemoPanel = demoState.status === 'loaded' && demoState.example === 'applied' && demoPresent;
 
   const submit = useCallback(
     (kind: 'run' | 'analyze') => {
@@ -287,7 +300,9 @@ export function Workspace({ runtime, workspace, focusEditorRef }: WorkspaceProps
         />
       </div>
       <div className="panel-foot">
-        <p id={HINT_ID} className="editor-hint">
+        {/* Not shown (maintainer request, M13); kept as the editor's accessible description so screen
+            readers still hear how to leave the editor and run. The Shortcuts dialog lists the same keys. */}
+        <p id={HINT_ID} className="editor-hint visually-hidden">
           Tab leaves the editor · <kbd>{keyLabel(runKeys)}</kbd> runs the statement at the cursor, or the selection · <kbd>{keyLabel(analyzeKeys)}</kbd> Analyze
         </p>
         <p className="cursor-pos" aria-hidden="true">
@@ -318,7 +333,7 @@ export function Workspace({ runtime, workspace, focusEditorRef }: WorkspaceProps
       {/* Focusable, so keyboard users can always move from the tab into its panel (APG Tabs). */}
       <div role="tabpanel" id={OUTPUT_VIEW_ID} aria-labelledby={labelTab} className="output-body" tabIndex={0}>
         {outputView === 'results' ? (
-          <ResultsPanel state={query.state} getStarted={explorer.getStarted} />
+          <ResultsPanel state={query.state} getStarted={showDemoPanel ? demoPanel : explorer.getStarted} />
         ) : outputView === 'verdict' ? (
           detailOpen ? null : verdictPanel(false)
         ) : (

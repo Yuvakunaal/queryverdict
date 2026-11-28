@@ -57,7 +57,8 @@ export function RecoveryNotice({ view, engine, entries, registry, recovery, anno
     retried.current = true;
     onRetry();
   };
-  const lostImports = entries.filter((e) => e.origin === 'imported' && (e.state === 'needs-reimport' || e.state === 'failed'));
+  // User files and the bundled demo tables (M13) are both kept by this tab and can be re-imported.
+  const lostImports = entries.filter((e) => e.origin !== 'sql' && (e.state === 'needs-reimport' || e.state === 'failed'));
   if (view.phase === 'none') return null;
   const reimport = async (relation: string) => {
     setBusy(relation);

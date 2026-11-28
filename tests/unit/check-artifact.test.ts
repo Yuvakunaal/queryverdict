@@ -100,6 +100,14 @@ describe('check-artifact: URLs and markers (Codex 7.5 MEDIUM)', () => {
     expect(check({ ...clean, 'assets/a.css': 'a{background:url(//evil.example/x.png)}' })).toContain('assets/a.css: CSS refers to a protocol-relative URL');
   });
 
+  it('allows the source-repository link only exactly and only in the app chunk (M13)', () => {
+    const link = 'const u="https://github.com/Yuvakunaal/queryverdict";';
+    expect(check({ ...clean, 'assets/index-AbC123.js': link })).toEqual([]);
+    expect(check({ ...clean, 'assets/other-AbC123.js': link })).toContain('assets/other-AbC123.js: contains external URL https://github.com/Yuvakunaal/queryverdict');
+    expect(check({ ...clean, 'assets/index-AbC123.js': 'fetch("https://github.com/Yuvakunaal/queryverdict/raw/x")' })).toContain('assets/index-AbC123.js: contains external URL https://github.com/Yuvakunaal/queryverdict/raw/x');
+    expect(check({ ...clean, 'assets/index-AbC123.css': 'a{background:url(https://github.com/Yuvakunaal/queryverdict)}' })).toContain('assets/index-AbC123.css: contains external URL https://github.com/Yuvakunaal/queryverdict');
+  });
+
   it('allows only the exact namespace URIs, not other w3.org addresses', () => {
     expect(check({ ...clean, 'assets/a.js': 'fetch("http://www.w3.org/2000/svg-extra")' })).toContain('assets/a.js: contains external URL http://www.w3.org/2000/svg-extra');
   });

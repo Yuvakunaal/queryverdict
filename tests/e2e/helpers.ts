@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net';
 export const APP_ORIGIN = 'http://127.0.0.1:4173';
 export const APP = `${APP_ORIGIN}/queryverdict/`;
 export const HARNESS = 'http://127.0.0.1:4174/queryverdict/';
+/** The production workspace view (M13: the site root is the landing page). */
+export const WORKSPACE = `${APP}#/workspace`;
 
 /** Records every request the page (and any worker) makes in this context. */
 export function captureRequests(context: BrowserContext): Request[] {

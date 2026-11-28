@@ -5,7 +5,7 @@
 // The editor fixture view checks the SqlEditor contract on its own.
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
-import { APP, APP_ORIGIN, captureRequests, HARNESS } from './helpers';
+import { APP_ORIGIN, captureRequests, HARNESS, WORKSPACE } from './helpers';
 
 const APP_VIEW = `${HARNESS}?view=app`;
 const FIXTURE = `${HARNESS}?view=editor`;
@@ -44,7 +44,7 @@ test.describe('SQL workspace (harness app view)', () => {
   });
 
   test('regions: header, datasets, editor with language label and line numbers, output tabs, status strip; no page scroll', async ({ page }) => {
-    await ready(page, APP); // the production build (the harness page has a banner above the app)
+    await ready(page, WORKSPACE); // the production build (the harness page has a banner above the app)
     await expect(page.getByRole('banner')).toContainText('QueryVerdict');
     await expect(page.getByRole('button', { name: 'Shortcuts' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
@@ -505,7 +505,7 @@ test.describe('SqlEditor contract (editor fixture)', () => {
 test.describe('workspace network isolation (production build)', () => {
   test('editor assets load from the app origin; editing and actions make no other request', async ({ page, context }) => {
     const requests = captureRequests(context);
-    await page.goto(APP);
+    await page.goto(WORKSPACE);
     await expect(page.getByRole('status')).toHaveText('Engine ready', { timeout: 30_000 });
     await editor(page).click();
     await page.keyboard.type("SELECT 'not sent' AS s FROM people");

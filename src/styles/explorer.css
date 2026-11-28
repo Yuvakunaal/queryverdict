@@ -733,3 +733,29 @@
     padding-top: 0;
   }
 }
+
+/* File chooser opening (M13): a static marker under reduced motion, a slow spin otherwise. */
+.file-opening {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  font-weight: 600;
+}
+.spinner {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid var(--border);
+  border-top-color: var(--action);
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: qv-spin 0.8s linear infinite;
+  }
+}
+@keyframes qv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -15,7 +15,7 @@ import { LOCAL_FILE_DIR, sqlString } from '../engine/lockdown';
 import type { ReleaseProfile } from '../profile/profile';
 import { admit, isReadable } from './admission';
 import { invalidRequestedName, normaliseName, quoteIdent, resolveName } from './naming';
-import type { DatasetEntry, DatasetFormat, ImportProgress, ImportRequest, Importer, TrackedImport } from './types';
+import type { DatasetEntry, DatasetFormat, FileOrigin, ImportOptions, ImportProgress, ImportRequest, Importer, TrackedImport } from './types';
 
 /**
  * CSV options (P-047, evidence in DECISIONS): explicit comma dialect with a header and no
@@ -65,7 +65,7 @@ export class FileImporter implements Importer {
     return { queueWaitMs: b.queueWaitMs, runMs: b.importMs, cancelGraceMs: b.cancelRequestMs, cleanupMs: b.cleanupMs };
   }
 
-  import(reqs: readonly ImportRequest[]): { handles: readonly OperationHandle<DatasetEntry>[]; progress: Store<readonly ImportProgress[]> } {
+  import(reqs: readonly ImportRequest[], options: ImportOptions = {}): { handles: readonly OperationHandle<DatasetEntry>[]; progress: Store<readonly ImportProgress[]> } {
     const progress = createStore<readonly ImportProgress[]>([]);
     const admissions = admit(reqs.map((r) => ({ name: r.file.name, size: r.file.size })), this.profile.imports, this.recorder.importedBytes());
     const handles = reqs.map((req, i) => {
@@ -79,14 +79,14 @@ export class FileImporter implements Importer {
         return settledHandle<DatasetEntry>({ terminal: { status: 'refused', reason }, generation: null });
       }
       set('queued');
-      return this.run(req.file, admission.format, req.requestedName, set);
+      return this.run(req.file, admission.format, req.requestedName, set, options.origin);
     });
     return { handles, progress };
   }
 
   /** Imports one file (also used by re-import with the original relation name). */
-  run(file: File, format: DatasetFormat, requestedName: string | undefined, set: (stage: ImportProgress['stage'], extra?: { relation?: string; reason?: string }) => void = () => undefined): OperationHandle<DatasetEntry> {
-    const inner = this.session.submit('import', (lease) => this.body(lease, file, format, requestedName, set), this.bounds(), file.name);
+  run(file: File, format: DatasetFormat, requestedName: string | undefined, set: (stage: ImportProgress['stage'], extra?: { relation?: string; reason?: string }) => void = () => undefined, origin: FileOrigin = 'imported'): OperationHandle<DatasetEntry> {
+    const inner = this.session.submit('import', (lease) => this.body(lease, file, format, requestedName, set, origin), this.bounds(), file.name);
     const result = inner.result.then(async (r): Promise<OperationResult<DatasetEntry>> => {
       // Publish only results from the engine that is still current (stale results are dropped).
       if (r.terminal.status === 'ok' && r.value && r.generation !== null && r.generation === this.session.generation) {
@@ -108,7 +108,7 @@ export class FileImporter implements Importer {
     return { id: inner.id, kind: inner.kind, get generation() { return inner.generation; }, result, cancel: () => inner.cancel() };
   }
 
-  private async body(lease: Lease, file: File, format: DatasetFormat, requestedName: string | undefined, set: (stage: ImportProgress['stage'], extra?: { relation?: string; reason?: string }) => void): Promise<InternalResult> {
+  private async body(lease: Lease, file: File, format: DatasetFormat, requestedName: string | undefined, set: (stage: ImportProgress['stage'], extra?: { relation?: string; reason?: string }) => void, origin: FileOrigin): Promise<InternalResult> {
     set('checking');
     // Authoritative admission, inside the serialized operation and before the file is registered:
     // the combined limit counts every import held by this engine at the moment this one runs, so
@@ -161,6 +161,7 @@ export class FileImporter implements Importer {
       identity: { database: identity?.[0] ?? '', schema: identity?.[1] ?? '', oid: identity?.[2] ?? '' },
       source: { fileName: file.name, bytes: file.size, format },
       file,
+      ...(origin === 'imported' ? {} : { origin }),
       generation: lease.generation as Generation,
       rowCount: count?.[0] ?? '0',
       rowCountEpoch: this.session.epoch as DataEpoch,

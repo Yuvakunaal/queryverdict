@@ -1,0 +1,97 @@
+{
+  "expectation": {
+    "join": 0,
+    "kind": "no-fan-out",
+    "side": "left"
+  },
+  "expectationOutcome": "violated",
+  "left": {
+    "distinctKeys": 7,
+    "droppedRows": 2,
+    "duplicateKeyGroups": 0,
+    "excessCopies": 2,
+    "inputRows": 8,
+    "matchedRows": 6,
+    "multipliedRows": 2,
+    "nullKeyRows": 1
+  },
+  "matchedPairs": 8,
+  "output": {
+    "rows": 8,
+    "sortedRows": [
+      [
+        7001,
+        101,
+        "North"
+      ],
+      [
+        7002,
+        102,
+        "Central"
+      ],
+      [
+        7002,
+        102,
+        "West"
+      ],
+      [
+        7003,
+        103,
+        "South"
+      ],
+      [
+        7004,
+        104,
+        "East"
+      ],
+      [
+        7005,
+        105,
+        "North"
+      ],
+      [
+        7005,
+        105,
+        "West"
+      ],
+      [
+        7006,
+        106,
+        "East"
+      ]
+    ]
+  },
+  "query": "SELECT o.order_id, o.customer_id, c.region\nFROM orders AS o\nINNER JOIN customers AS c\n  ON o.customer_id = c.customer_id",
+  "right": {
+    "distinctKeys": 7,
+    "droppedRows": 1,
+    "duplicateKeyGroups": 2,
+    "excessCopies": 0,
+    "inputRows": 9,
+    "matchedRows": 8,
+    "multipliedRows": 0,
+    "nullKeyRows": 0
+  },
+  "witnesses": {
+    "fanOut": [
+      {
+        "key": 102,
+        "leftRows": 1,
+        "outputRows": 2,
+        "rightRows": 2
+      },
+      {
+        "key": 105,
+        "leftRows": 1,
+        "outputRows": 2,
+        "rightRows": 2
+      }
+    ],
+    "unmatchedLeft": [
+      107
+    ],
+    "unmatchedRight": [
+      109
+    ]
+  }
+}

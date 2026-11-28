@@ -3,13 +3,13 @@
 // (ARCHITECTURE §24 V3); the engine lockdown is the control, and this capture plus a recording
 // listener are the behavioural evidence.
 import { expect, test } from '@playwright/test';
-import { APP, HARNESS, captureRequests, startListener } from './helpers';
+import { HARNESS, captureRequests, startListener, WORKSPACE } from './helpers';
 
 const ALLOWED = /^http:\/\/127\.0\.0\.1:417[34]\/queryverdict\/(?:|index\.html|\?[a-z=-]*|assets\/[A-Za-z0-9._-]+\.(?:js|css|wasm)|duckdb-ext\/v1\.5\.4\/wasm_(?:eh|mvp)\/(?:json|parquet)\.duckdb_extension\.wasm)$/;
 
 test('production page: engine reaches ready with only same-origin static requests', async ({ page, context }) => {
   const requests = captureRequests(context);
-  await page.goto(APP);
+  await page.goto(WORKSPACE);
   await expect(page.getByRole('status')).toHaveText('Engine ready', { timeout: 30_000 });
   const urls = requests.map((r) => r.url());
   expect(urls.some((u) => u.includes('/assets/duckdb-'))).toBe(true);

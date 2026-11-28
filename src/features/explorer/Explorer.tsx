@@ -26,6 +26,8 @@ export interface ExplorerParts {
 export interface ExplorerOptions {
   /** Called when the user selects a dataset (the workspace shows the Dataset view). */
   onSelect?(): void;
+  /** Loads the bundled demo (M13); the button is passed for focus return. */
+  onLoadDemo?(opener: HTMLElement): void;
 }
 
 /**
@@ -162,9 +164,14 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
     <section className="empty-state" aria-labelledby="get-started">
       <h2 id="get-started">Get started</h2>
       <p>Files stay in this browser session.</p>
-      <Button variant="primary" onClick={(e) => openImport(e.currentTarget)} disabled={!engineReady}>
-        Import CSV or Parquet
-      </Button>
+      <div className="get-started-actions">
+        <Button variant="primary" onClick={(e) => openImport(e.currentTarget)} disabled={!engineReady}>
+          Import CSV or Parquet
+        </Button>
+        {options.onLoadDemo ? (
+          <Button onClick={(e) => options.onLoadDemo?.(e.currentTarget)}>Load demo</Button>
+        ) : null}
+      </div>
       <ol className="next-steps">
         <li>Import one or more CSV or Parquet files as session tables.</li>
         <li>Select a dataset to see its columns and types.</li>

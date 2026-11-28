@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { CSP } from '../../scripts/csp.mjs';
-import { APP, HARNESS, captureRequests, startListener } from './helpers';
+import { APP, HARNESS, captureRequests, startListener, WORKSPACE } from './helpers';
 
 /** The only requests the app may make: the page, its hashed assets and the vendored engine extensions. */
 const STATIC_ASSET = /^http:\/\/127\.0\.0\.1:4173\/queryverdict\/(?:|index\.html|assets\/[A-Za-z0-9._-]+\.(?:js|css|wasm)|duckdb-ext\/v1\.5\.4\/wasm_(?:eh|mvp)\/(?:json|parquet)\.duckdb_extension\.wasm)$/;
@@ -40,7 +40,7 @@ function files(dir: string): string[] {
 test.describe('privacy and isolation', () => {
   test('only same-origin requests during load and interaction', async ({ page, context }) => {
     const requests = captureRequests(context);
-    await page.goto(APP);
+    await page.goto(WORKSPACE);
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('radio', { name: 'Dark' }).check();
     await page.keyboard.press('Escape');
@@ -51,34 +51,58 @@ test.describe('privacy and isolation', () => {
     expect(requests.every((r) => r.method() === 'GET')).toBe(true);
   });
 
-  test('nothing is written to browser storage, cookies or caches', async ({ page }) => {
-    await page.goto(APP);
+  test('the theme choice is the only thing written to browser storage; no cookies or caches (P-124)', async ({ page }) => {
+    await page.goto(WORKSPACE);
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('radio', { name: 'Light' }).check();
     await page.keyboard.press('Escape');
-    const state = await page.evaluate(async () => ({
-      local: localStorage.length,
+    const state = () => page.evaluate(async () => ({
+      local: Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])),
       session: sessionStorage.length,
       cookie: document.cookie,
       idb: typeof indexedDB.databases === 'function' ? (await indexedDB.databases()).length : 0,
       caches: 'caches' in self ? (await caches.keys()).length : 0,
     }));
-    expect(state).toEqual({ local: 0, session: 0, cookie: '', idb: 0, caches: 0 });
+    expect(await state()).toEqual({ local: { 'queryverdict.theme': 'light' }, session: 0, cookie: '', idb: 0, caches: 0 });
+    // Choosing System removes it again.
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('radio', { name: 'System' }).check();
+    await page.keyboard.press('Escape');
+    expect(await state()).toEqual({ local: {}, session: 0, cookie: '', idb: 0, caches: 0 });
   });
 
-  test('theme preference does not survive a reload (session only)', async ({ page }) => {
+  test('the theme choice survives a reload, on the workspace and the landing page; System follows the OS again', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(APP);
+    await page.goto(WORKSPACE);
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('radio', { name: 'Dark' }).check();
     await page.keyboard.press('Escape');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    // The landing page's switch uses the same preference.
+    await page.goto(APP);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    expect(await page.evaluate(() => localStorage.getItem('queryverdict.theme'))).toBe('light');
+    // System: nothing stored, and the OS preference applies after a reload.
+    await page.goto(WORKSPACE);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('radio', { name: 'System' }).check();
+    await page.keyboard.press('Escape');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    expect(await page.evaluate(() => localStorage.length)).toBe(0);
   });
 
   test('the served page carries the exact meta CSP and no URL state', async ({ page }) => {
-    await page.goto(APP);
+    await page.goto(WORKSPACE);
     const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
     expect(csp).toBe(CSP);
     expect(new URL(page.url()).search).toBe('');
@@ -96,7 +120,7 @@ test.describe('privacy and isolation', () => {
   test('the CSP is effective in the browser: inline script and cross-origin request blocked (Codex 7.5)', async ({ page }) => {
     const listener = await startListener();
     try {
-      await page.goto(APP);
+      await page.goto(WORKSPACE);
       const r = await probeCsp(page, `${listener.url}/csp-probe-production.png`);
       expect(r.scriptRan).toBe(false);
       expect(r.violations.some((v) => v.startsWith('script-src'))).toBe(true);

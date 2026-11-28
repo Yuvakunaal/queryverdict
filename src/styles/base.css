@@ -221,3 +221,30 @@ body {
     padding-right: var(--space-4);
   }
 }
+
+/* Selects (M13): one drawn chevron, inset from the edge, in every browser and theme (the native
+   arrow sat against the border in Chrome's dark scheme). Forced colours keep the native control. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2rem !important;
+  /* !important: components set their own background colour with the shorthand, which would
+     otherwise remove the chevron (found when checking the Verdict expectation form). */
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%) !important;
+  background-position:
+    calc(100% - 17px) 50%,
+    calc(100% - 12px) 50% !important;
+  background-size: 5px 5px !important;
+  background-repeat: no-repeat !important;
+  cursor: pointer;
+}
+@media (forced-colors: active) {
+  select {
+    appearance: auto;
+    -webkit-appearance: auto;
+    background-image: none !important;
+    padding-right: var(--space-2) !important;
+  }
+}
