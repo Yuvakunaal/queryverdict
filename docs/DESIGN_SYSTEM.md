@@ -28,7 +28,7 @@ The three static mockups show the first-release path. Their fixtures are **illus
 
 ## 3. Color and theme tokens
 
-Use semantic CSS variables with the token names below. Light, Dark and System are the only theme options. System is the first-visit default and responds to the operating system in the open tab. Prefer the system preference at first paint. Apply a manual theme override for the current session. Durable preference storage needs a privacy and architecture decision. Theme changes preserve focus, editor contents, scroll position and report state.
+Use semantic CSS variables with the token names below. Light, Dark and System are the only theme options. System is the first-visit default and responds to the operating system in the open tab. Prefer the system preference at first paint. Apply a manual theme override for the current session. Durable preference storage needs a privacy and architecture decision. *Decided 2026-11-28 (DECISIONS P-124): an explicit Light or Dark choice is remembered in the browser; System is the default and stores nothing.* Theme changes preserve focus, editor contents, scroll position and report state.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
