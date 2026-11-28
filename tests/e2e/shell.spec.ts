@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { APP, AXE_TAGS } from './helpers';
+import { AXE_TAGS, WORKSPACE } from './helpers';
 
 const canvas = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 const LIGHT_CANVAS = 'rgb(245, 245, 240)';
@@ -8,8 +8,8 @@ const DARK_CANVAS = 'rgb(16, 20, 29)';
 
 test.describe('application shell', () => {
   test('loads under the GitHub Pages project subpath with landmarks and status', async ({ page }) => {
-    await page.goto(APP);
-    await expect(page).toHaveTitle('QueryVerdict');
+    await page.goto(WORKSPACE);
+    await expect(page).toHaveTitle('SQL workspace · QueryVerdict'); // M13: each view has its own title
     await expect(page.getByRole('banner')).toBeVisible();
     await expect(page.getByRole('main')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Workspace' })).toBeVisible();
@@ -18,7 +18,7 @@ test.describe('application shell', () => {
   });
 
   test('skip link is the first tab stop and moves focus to the SQL editor (UI_SPECIFICATION §4)', async ({ page, browserName }) => {
-    await page.goto(APP);
+    await page.goto(WORKSPACE);
     // Safari/WebKit skip links on Tab by default; Option+Tab reaches them (platform behaviour).
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
     const skip = page.getByRole('link', { name: 'Skip to SQL editor' });
@@ -30,7 +30,7 @@ test.describe('application shell', () => {
 
   test('settings dialog: keyboard theme change, Escape closes, focus returns', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(APP);
+    await page.goto(WORKSPACE);
     const settings = page.getByRole('button', { name: 'Settings' });
     await settings.focus();
     await page.keyboard.press('Enter');
@@ -50,7 +50,7 @@ test.describe('application shell', () => {
 
   test('System theme follows the OS preference at first paint and live', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto(APP);
+    await page.goto(WORKSPACE);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(await canvas(page)).toBe(DARK_CANVAS);
     await page.emulateMedia({ colorScheme: 'light' });
@@ -59,7 +59,7 @@ test.describe('application shell', () => {
   });
 
   test('settings dialog: pointer open and Close return focus to Settings in every engine (Codex 7.5)', async ({ page }) => {
-    await page.goto(APP);
+    await page.goto(WORKSPACE);
     const settings = page.getByRole('button', { name: 'Settings' });
     await settings.click();
     const dialog = page.getByRole('dialog', { name: 'Settings' });
@@ -75,7 +75,7 @@ test.describe('application shell', () => {
   for (const scheme of ['light', 'dark'] as const) {
     test(`axe: no WCAG A/AA violations (${scheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.goto(APP);
+      await page.goto(WORKSPACE);
       await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
       const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
       expect(results.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
@@ -88,7 +88,7 @@ test.describe('application shell', () => {
 
   test('reflows at 320 CSS px without horizontal scrolling', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto(APP);
+    await page.goto(WORKSPACE);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     await page.getByRole('button', { name: 'Settings' }).click();

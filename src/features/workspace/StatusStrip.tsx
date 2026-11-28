@@ -50,7 +50,7 @@ export function StatusStrip({ engine, message, ops, now, onCancel, transactionMa
       <Button ref={detailsRef} className="btn-small status-details" variant="quiet" onClick={onDetails} aria-haspopup="dialog">
         Operation details
       </Button>
-      <span className="status-scope">Session only · nothing is saved</span>
+      <span className="status-scope">Session only · your data is not saved</span>
     </footer>
   );
 }

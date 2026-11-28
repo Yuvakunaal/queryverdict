@@ -18,6 +18,11 @@ export interface ExpectationStore extends Store<readonly DeclaredExpectation[]> 
   /** Replaces a declaration in place (same id and position). */
   update(id: number, value: Expectation): { ok: true } | { ok: false; error: string };
   remove(id: number): void;
+  /**
+   * Replaces every declaration with these, in order (the demo's example expectation, M13). Refuses,
+   * and changes nothing, if any value is invalid.
+   */
+  replace(values: readonly Expectation[]): { ok: true } | { ok: false; error: string };
   /** The declared values, in order (what Analyze submits). */
   values(): readonly Expectation[];
 }
@@ -46,6 +51,14 @@ export function createExpectationStore(initial: readonly Expectation[] = []): Ex
     remove(id) {
       const list = store.getSnapshot();
       if (list.some((e) => e.id === id)) store.set(list.filter((e) => e.id !== id));
+    },
+    replace(values) {
+      for (const v of values) {
+        const error = invalidExpectation(v);
+        if (error) return { ok: false, error };
+      }
+      store.set(values.map((value) => ({ id: ++next, value })));
+      return { ok: true };
     },
     values: () => store.getSnapshot().map((e) => e.value),
   };

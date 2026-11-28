@@ -20,7 +20,7 @@ export interface SettingsDialogProps {
   returnFocus: RefObject<HTMLElement | null>;
 }
 
-/** Session settings (docs/UI_SPECIFICATION.md §7). Preferences last for this session only. */
+/** Settings (docs/UI_SPECIFICATION.md §7). The theme is remembered in this browser (P-124); layout lasts for this tab. */
 export function SettingsDialog({ open, theme, onThemeChange, onLayoutPreset, onClose, returnFocus }: SettingsDialogProps) {
   const selected = useRef<HTMLInputElement>(null);
   return (
@@ -50,7 +50,7 @@ export function SettingsDialog({ open, theme, onThemeChange, onLayoutPreset, onC
         </div>
         <p className="field-hint">Dividers can also be moved with the arrow keys when focused, or reset with a double-click.</p>
       </fieldset>
-      <p className="muted">Preferences apply to this browser tab and are not saved.</p>
+      <p className="muted">Your theme choice is remembered in this browser. Layout applies to this tab only.</p>
       <div className="dialog-actions">
         <Button variant="primary" onClick={onClose}>
           Close

@@ -5,12 +5,12 @@
 // Screen readers (VoiceOver, NVDA) are manual checks recorded separately; they are not automated.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { APP, AXE_TAGS } from './helpers';
+import { AXE_TAGS, WORKSPACE } from './helpers';
 
 const editor = (page: Page) => page.getByRole('textbox', { name: 'SQL editor' });
 
 async function ready(page: Page) {
-  await page.goto(APP);
+  await page.goto(WORKSPACE);
   await expect(page.getByRole('status')).toHaveText('Engine ready', { timeout: 30_000 });
 }
 /** Safari/WebKit moves to buttons with Option+Tab (platform default; see shell.spec). */
@@ -60,7 +60,7 @@ test.describe('editor and workspace accessibility (production build)', () => {
     await ready(page);
     const order: string[] = [];
     await page.keyboard.press(tabKey(browserName)); // skip link
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 14; i++) {
       await page.keyboard.press(tabKey(browserName));
       order.push(
         await page.evaluate(() => {
@@ -70,6 +70,7 @@ test.describe('editor and workspace accessibility (production build)', () => {
       );
     }
     expect(order).toEqual([
+      'QueryVerdict', // M13: the wordmark links back to the landing page
       'Shortcuts',
       'Settings',
       '+ Import',
@@ -82,6 +83,7 @@ test.describe('editor and workspace accessibility (production build)', () => {
       'tab', // Results (the selected output tab is the only tab stop)
       'tabpanel', // the Results panel itself (APG Tabs)
       'Import CSV or Parquet', // the getting-started action inside the Results view
+      'Load demo', // M13: the demo beside it
     ]);
   });
 

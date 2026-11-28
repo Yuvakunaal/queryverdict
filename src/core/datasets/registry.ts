@@ -82,8 +82,9 @@ class Registry implements DatasetRegistry, ImportRecorder {
     await this.reconcile();
     // If the catalog could not be read (engine replaced meanwhile), report what was imported
     // without claiming eligibility; the next reconcile corrects the inventory.
-    return this.getSnapshot().find((e) => e.origin === 'imported' && e.relation === t.relation) ?? {
-      relation: t.relation, kind: 'table', origin: 'imported', state: 'ready', source: t.source, identity: t.identity, rowCount: t.rowCount, verdictEligible: false,
+    const origin = t.origin ?? 'imported';
+    return this.getSnapshot().find((e) => e.origin === origin && e.relation === t.relation) ?? {
+      relation: t.relation, kind: 'table', origin, state: 'ready', source: t.source, identity: t.identity, rowCount: t.rowCount, verdictEligible: false,
     };
   }
 
@@ -141,8 +142,8 @@ class Registry implements DatasetRegistry, ImportRecorder {
     if (matches.length > 1) return settled({ terminal: { status: 'refused', reason: `More than one dataset is named "${relation}"; choose the exact one to remove.` }, generation: null });
     const entry = matches[0] as DatasetEntry;
     const forget = () => {
-      // Only the imported entry owns the import record (a SQL table can share its name).
-      if (entry.origin === 'imported') this.tracked.delete(key);
+      // Only a file-imported entry (the user's or the demo's) owns the import record (a SQL table can share its name).
+      if (entry.origin !== 'sql') this.tracked.delete(key);
       this.publish(this.catalog);
     };
     if (entry.state !== 'ready' && entry.state !== 'changed') {
@@ -181,10 +182,10 @@ class Registry implements DatasetRegistry, ImportRecorder {
     const key = relation.toLowerCase();
     const t = this.tracked.get(key);
     const entry = this.getSnapshot().find((e) => e.relation.toLowerCase() === key);
-    if (!t || !entry || entry.origin !== 'imported') return settled({ terminal: { status: 'refused', reason: `"${relation}" was not imported from a file.` }, generation: null });
+    if (!t || !entry || entry.origin === 'sql') return settled({ terminal: { status: 'refused', reason: `"${relation}" was not imported from a file.` }, generation: null });
     if (entry.state === 'ready') return settled({ terminal: { status: 'refused', reason: `"${relation}" is already available.` }, generation: null });
     const format = detectFormat(t.file.name) ?? t.source.format;
-    const h = this.importer.run(t.file, format, t.relation);
+    const h = this.importer.run(t.file, format, t.relation, undefined, t.origin ?? 'imported');
     const result = h.result.then((r) => {
       if (r.terminal.status !== 'ok') {
         const reason = r.terminal.status === 'error' ? r.terminal.message : r.terminal.status === 'refused' ? r.terminal.reason : `re-import ${r.terminal.status}`;

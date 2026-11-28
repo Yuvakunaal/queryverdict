@@ -69,7 +69,7 @@ export function Inspector({ entry, qualified, tab, onTab, registry, imports, pre
   meta.push(
     entry.rowCount !== undefined && entry.state === 'ready'
       ? rowCountText(entry.rowCount)
-      : entry.origin === 'imported' && entry.state === 'ready'
+      : entry.origin !== 'sql' && entry.state === 'ready'
         ? 'Row count hidden: data may have changed since import'
         : 'Row count not measured',
   );

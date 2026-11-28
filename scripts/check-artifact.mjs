@@ -57,6 +57,11 @@ export const SCOPED_INERT_URLS = [
     exact: ['https://github.com/duckdb/duckdb-wasm.git'],
     reason: '@duckdb/duckdb-wasm embeds its package.json (repository field) in its browser bundle',
   },
+  {
+    files: /^assets\/index-[A-Za-z0-9_-]+\.js$/,
+    exact: ['https://github.com/Yuvakunaal/queryverdict'],
+    reason: 'The project source link on the landing page (M13, AM-010): opened in a new tab only when the user activates it; the page never requests it (navigation, not a fetch)',
+  },
 ];
 
 /** Files allowed in the build: hashed JS/CSS/WASM assets and the vendored engine extensions. */

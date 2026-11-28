@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 
 export interface DialogProps {
   open: boolean;
@@ -20,6 +20,14 @@ export interface DialogProps {
 }
 
 /**
+ * True while the view that owns these dialogs is hidden (the workspace behind the landing page,
+ * M13). A hidden view's open modal would keep the rest of the page inert (a native modal makes
+ * everything outside it inert even when its ancestor is hidden): it is closed through the normal
+ * close path, so its owner's state follows, and it does not open while suspended (Codex M13).
+ */
+export const DialogSuspendContext = createContext(false);
+
+/**
  * Modal dialog on the native <dialog> element (docs/DESIGN_SYSTEM.md §5): accessible name from
  * the title, focus containment and Escape from the platform, explicit initial focus, and focus
  * returned to `returnFocus` on every kind of dismissal (button, Escape, pointer).
@@ -28,10 +36,20 @@ export function Dialog({ open, title, onClose, initialFocus, returnFocus, wide, 
   const ref = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
+  const suspended = useContext(DialogSuspendContext);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
+    if (suspended) {
+      if (dialog.open) dialog.close();
+      else if (open) onCloseRef.current();
+      return;
+    }
     if (open && !dialog.open) {
       dialog.showModal();
       if (focusTitle) titleRef.current?.focus();
@@ -39,7 +57,7 @@ export function Dialog({ open, title, onClose, initialFocus, returnFocus, wide, 
     } else if (!open && dialog.open) {
       dialog.close();
     }
-  }, [open, initialFocus, focusTitle]);
+  }, [open, initialFocus, focusTitle, suspended]);
 
   useEffect(() => {
     const dialog = ref.current;

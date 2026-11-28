@@ -5,13 +5,15 @@
 // switches never issue SQL, and Cancel while a statement runs.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { APP, APP_ORIGIN, AXE_TAGS, captureRequests, HARNESS } from './helpers';
+import { APP_ORIGIN, AXE_TAGS, captureRequests, HARNESS, WORKSPACE } from './helpers';
 
 const APP_VIEW = `${HARNESS}?view=app`;
 const editor = (page: Page) => page.getByRole('textbox', { name: 'SQL editor' });
 
-async function ready(page: Page, url = APP) {
+async function ready(page: Page, url = WORKSPACE) {
   await page.setViewportSize({ width: 1440, height: 900 });
+  // A fresh document each time: going to the same URL with only a #fragment would not reload.
+  await page.goto('about:blank');
   await page.goto(url);
   await expect(page.getByRole('status')).toHaveText('Engine ready', { timeout: 30_000 });
 }
@@ -225,7 +227,7 @@ test.describe('results (production build)', () => {
   });
 
   test('narrow screens: the outcome is shown beside the actions; the grid scrolls inside Results', async ({ page }) => {
-    await page.goto(APP);
+    await page.goto(WORKSPACE);
     await page.setViewportSize({ width: 390, height: 800 });
     await expect(page.getByRole('status')).toHaveText('Engine ready', { timeout: 30_000 });
     await runSql(page, 'SELECT i, repeat(\'w\', 60) AS wide FROM range(20) t(i)');

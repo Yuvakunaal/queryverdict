@@ -42,7 +42,7 @@ export function mergeCatalog({ catalog, tracked, generation, epoch }: MergeInput
   const claimed = new Set<CatalogObject>();
 
   for (const t of tracked) {
-    const base = { relation: t.relation, origin: 'imported' as const, source: t.source, verdictEligible: false };
+    const base = { relation: t.relation, origin: t.origin ?? 'imported', source: t.source, verdictEligible: false };
     if (generation === null || t.generation !== generation || !catalog) {
       entries.push({ ...base, kind: 'table', state: t.failure ? 'failed' : 'needs-reimport', identity: t.identity, reason: t.failure ?? 'The engine was restarted and its in-memory tables were lost. Re-import the file.', eligibilityReason: 'Not available until re-imported.' });
       continue;
@@ -77,6 +77,7 @@ export function mergeCatalog({ catalog, tracked, generation, epoch }: MergeInput
       });
     }
   }
-  const rank = (e: DatasetEntry) => (e.origin === 'imported' ? 0 : 1);
+  // Tables imported from files (the user's, then the demo's) before tables created by SQL.
+  const rank = (e: DatasetEntry) => (e.origin === 'imported' ? 0 : e.origin === 'demo' ? 1 : 2);
   return entries.sort((a, b) => rank(a) - rank(b) || a.relation.localeCompare(b.relation));
 }

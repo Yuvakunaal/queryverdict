@@ -6,7 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { APP, AXE_TAGS, captureRequests, HARNESS } from './helpers';
+import { APP, AXE_TAGS, captureRequests, HARNESS, WORKSPACE } from './helpers';
 
 const FIX = path.resolve('tests/fixtures/import');
 const fx = (n: string) => path.join(FIX, n);
@@ -71,7 +71,7 @@ test.describe('dataset explorer (production build)', () => {
       }
       throw new Error(`focus never reached the target; last: ${await focused()}`);
     };
-    await ready(page, APP);
+    await ready(page, WORKSPACE);
     await axe(page, 'empty workspace');
     await tabUntil((f) => f === 'button:Import CSV or Parquet');
     await page.keyboard.press('Enter');
@@ -108,7 +108,7 @@ test.describe('dataset explorer (production build)', () => {
   });
 
   test('drag and drop adds files to the review; nothing is imported until Import', async ({ page }) => {
-    await ready(page, APP);
+    await ready(page, WORKSPACE);
     await page.getByRole('button', { name: 'Import CSV or Parquet' }).click();
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     const data = readFileSync(fx('people.csv')).toString('base64');
@@ -128,7 +128,7 @@ test.describe('dataset explorer (production build)', () => {
   test('privacy: import, preview and copy make no request outside the origin and store nothing durable', async ({ page, context, browserName }) => {
     if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const requests = captureRequests(context);
-    await ready(page, APP);
+    await ready(page, WORKSPACE);
     const before = requests.length;
     await importFiles(page, [fx('people.csv')]);
     await done(page);
@@ -141,7 +141,7 @@ test.describe('dataset explorer (production build)', () => {
     const during = requests.slice(before).map((r) => r.url());
     expect(during.filter((u) => !u.startsWith(new URL(APP).origin) && !u.startsWith('blob:') && !u.startsWith('data:'))).toEqual([]);
     const stored = await page.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, idb: (await indexedDB.databases?.())?.length ?? 0, url: location.href }));
-    expect(stored).toEqual({ local: 0, session: 0, idb: 0, url: APP });
+    expect(stored).toEqual({ local: 0, session: 0, idb: 0, url: WORKSPACE });
   });
 });
 

@@ -40,7 +40,9 @@ function sourceFiles(dir) {
  * @returns {string | null} resolved absolute path
  */
 function resolveRelative(fromFile, spec) {
-  const base = resolve(dirname(fromFile), spec);
+  // Vite's `?raw` import (bundled text, such as the demo CSV files, M13) names a file on disk like
+  // any other relative import; it is resolved without the suffix and the B1/B2 rules still apply.
+  const base = resolve(dirname(fromFile), spec.endsWith('?raw') ? spec.slice(0, -'?raw'.length) : spec);
   const candidates = [base, ...EXTENSIONS.map((e) => base + e), ...['/index.ts', '/index.tsx'].map((e) => base + e)];
   for (const c of candidates) if (existsSync(c) && statSync(c).isFile()) return c;
   return null;
