@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Third-party licence inventory (scaffold; completed in M15, docs/TESTING_STRATEGY.md §5.10).
+// Third-party licence inventory and notices (TESTING_STRATEGY §5.10, PRD QV-REL-002, P-133).
 // The production closure comes from package-lock.json: every installed location
 // (node_modules/…, including nested node_modules/a/node_modules/b) that is not marked dev-only.
 // Each location is checked separately, so two versions of one package are two entries.
@@ -7,18 +7,29 @@
 // licence must be allowlisted (and agree with the lockfile), and a licence file must be present.
 // Writes build/notices.json.
 //
-// Known, reviewed problems can be listed in scripts/notices-exceptions.json with a resolution
-// plan. They are reported but do not fail an ordinary run; `--release` fails on any exception,
-// because an unresolved obligation blocks distribution. Unknown problems and stale exceptions
-// always fail. Vendored binaries outside node_modules (DuckDB extensions, scripts/extensions.lock.json)
-// are listed as unresolved until their notices are collected (M15). A declared licence is not a
-// substitute for reading the licence text in the release review.
+// Components whose packages carry no licence text (the DuckDB-WASM npm package, what its WASM
+// links, the vendored DuckDB extensions) are covered by upstream texts committed under
+// licenses/upstream/ (fetched at pinned references by scripts/fetch-upstream-notices.mjs and
+// verified here by SHA-256). A problem or vendored binary is resolved only when a verified
+// upstream text covers it. THIRD_PARTY_NOTICES.md is generated from both sources:
+//
+//   node scripts/notices.mjs              inventory; tracked problems are reported
+//   node scripts/notices.mjs --write      also (re)write THIRD_PARTY_NOTICES.md
+//   node scripts/notices.mjs --release    fail on anything unresolved or a stale THIRD_PARTY_NOTICES.md
+//
+// Known, reviewed problems can still be listed in scripts/notices-exceptions.json; `--release`
+// fails on any of them. Unknown problems and stale exceptions always fail. A declared licence is
+// not a substitute for reading the licence text in the release review.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
 const EXCEPTIONS_PATH = fileURLToPath(new URL('./notices-exceptions.json', import.meta.url));
 const EXTENSION_LOCK_PATH = fileURLToPath(new URL('./extensions.lock.json', import.meta.url));
-import { fileURLToPath } from 'node:url';
+const UPSTREAM_DIR = fileURLToPath(new URL('../licenses/upstream/', import.meta.url));
+export const NOTICES_FILE = 'THIRD_PARTY_NOTICES.md';
 
 /** Provisional allowlist; to be finalised with the project licence (M15). */
 export const ALLOWED_LICENCES = ['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', '0BSD'];
@@ -96,26 +107,118 @@ export function applyExceptions(errors, exceptions) {
   return { tracked, untracked, stale };
 }
 
+/**
+ * The committed upstream texts, each verified against its recorded SHA-256.
+ * @param {string} dir
+ * @returns {{ sources: { id: string, component: string, url: string, sha256: string, covers: string[], note?: string, text: string }[], errors: string[] }}
+ */
+export function upstreamTexts(dir = UPSTREAM_DIR) {
+  /** @type {string[]} */
+  const errors = [];
+  const manifestPath = join(dir, 'sources.json');
+  if (!existsSync(manifestPath)) return { sources: [], errors: [`${manifestPath} not found`] };
+  const sources = [];
+  for (const s of readJson(manifestPath).sources) {
+    const file = join(dir, `${s.id}.txt`);
+    if (!existsSync(file)) {
+      errors.push(`upstream text ${s.id}: missing (run scripts/fetch-upstream-notices.mjs)`);
+      continue;
+    }
+    const text = readFileSync(file, 'utf8');
+    const sha = createHash('sha256').update(text).digest('hex');
+    if (!s.sha256 || sha !== s.sha256) {
+      errors.push(`upstream text ${s.id}: SHA-256 ${sha} does not match sources.json (${s.sha256 ?? 'none'})`);
+      continue;
+    }
+    sources.push({ ...s, text });
+  }
+  return { sources, errors };
+}
+
+/** Whether verified upstream texts cover a key such as `npm:@duckdb/duckdb-wasm` or `ext:v1.5.4`. */
+export const covered = (/** @type {{ covers: string[] }[]} */ sources, /** @type {string} */ key) => sources.some((s) => s.covers.includes(key));
+
+const fence = (/** @type {string} */ text) => `~~~~text\n${text.replace(/\s+$/, '')}\n~~~~\n`;
+
+/**
+ * THIRD_PARTY_NOTICES.md: deterministic (no dates), from the inventory and the upstream texts.
+ * @param {string} rootDir
+ * @param {ReturnType<typeof inventory>['packages']} packages
+ * @param {ReturnType<typeof upstreamTexts>['sources']} sources
+ */
+export function noticesText(rootDir, packages, sources) {
+  const root = resolve(rootDir);
+  const out = [
+    '# Third-party notices',
+    '',
+    'QueryVerdict is licensed under the MIT licence (see `LICENSE`). It redistributes the third-party software listed below, each under its own licence. This file is generated by `node scripts/notices.mjs --write`; do not edit it by hand.',
+    '',
+    '- **Database engine:** DuckDB-WASM, which links DuckDB and its bundled components, Apache Arrow C++ and RapidJSON; and the DuckDB `parquet` and `json` extensions, served from this site. Their texts come from the upstream repositories at pinned versions (`licenses/upstream/sources.json`), because the npm package ships none.',
+    '- **JavaScript packages** bundled into the application, with the licence files they ship.',
+    '',
+    'Apache-2.0 components (Apache Arrow, Apache Parquet format definitions, Apache Thrift, FastPFor, t-digest): this product includes software developed at The Apache Software Foundation (https://www.apache.org/). Mbed TLS is dual-licensed; QueryVerdict uses it under Apache-2.0. Test-only components of DuckDB (`third_party/catch`, `third_party/imdb`) are not part of any shipped binary and are not listed.',
+    '',
+    '## Database engine',
+    '',
+  ];
+  for (const s of sources) {
+    out.push(`### ${s.component}`, '', `Source: ${s.url}${s.note ? `  \n${s.note}` : ''}`, '', fence(s.text));
+  }
+  out.push('## JavaScript packages', '');
+  for (const p of packages) {
+    out.push(`### ${p.name} ${p.version} (${p.licence ?? 'licence not declared'})`, '');
+    if (!p.files.length) {
+      const up = sources.filter((s) => s.covers.includes(`npm:${p.name}`)).map((s) => s.component);
+      out.push(up.length ? `The package ships no licence file; see the engine section above: ${up.join('; ')}.` : 'The package ships no licence file.', '');
+      continue;
+    }
+    for (const f of p.files) out.push(fence(readFileSync(join(root, p.location, f), 'utf8')));
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
 const isCli = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isCli) {
   const release = process.argv.includes('--release');
+  const write = process.argv.includes('--write');
+  const quiet = process.argv.includes('--quiet');
   const { packages, errors } = inventory('.');
+  const upstream = upstreamTexts();
+  // A package without a licence file is resolved when a verified upstream text covers it.
+  const resolved = errors.filter((e) => {
+    const m = /^(node_modules\/\S+) \((.+)@[^@]+\): no licence file in the package$/.exec(e);
+    return !!m && covered(upstream.sources, `npm:${m[2]}`);
+  });
+  const remaining = errors.filter((e) => !resolved.includes(e));
   const exceptions = existsSync(EXCEPTIONS_PATH) ? JSON.parse(readFileSync(EXCEPTIONS_PATH, 'utf8')) : {};
-  const { tracked, untracked, stale } = applyExceptions(errors, exceptions);
+  const { tracked, untracked, stale } = applyExceptions(remaining, exceptions);
   const vendored = existsSync(EXTENSION_LOCK_PATH)
-    ? Object.keys(JSON.parse(readFileSync(EXTENSION_LOCK_PATH, 'utf8'))).map((p) => ({ path: `duckdb-ext/${p}`, status: 'notices unresolved (DuckDB core third-party components; FEASIBILITY §10.12)', releaseBlocking: true }))
+    ? Object.keys(JSON.parse(readFileSync(EXTENSION_LOCK_PATH, 'utf8'))).map((p) => {
+        const ok = covered(upstream.sources, `ext:${p.split('/')[0]}`);
+        return { path: `duckdb-ext/${p}`, status: ok ? 'covered by the DuckDB upstream notices' : 'notices unresolved (no upstream text covers this DuckDB version)', releaseBlocking: !ok };
+      })
     : [];
+  const text = noticesText('.', packages, upstream.sources);
+  if (write) writeFileSync(resolve(NOTICES_FILE), text);
+  const current = existsSync(resolve(NOTICES_FILE)) && readFileSync(resolve(NOTICES_FILE), 'utf8') === text;
   const out = resolve('build/notices.json');
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, JSON.stringify({ generatedFrom: 'package-lock.json production locations', packages, tracked, untracked, stale, vendored }, null, 2) + '\n');
-  for (const p of packages) console.log(`  ${p.location}  ${p.name}@${p.version}  ${p.licence}  [${p.files.join(', ') || 'no licence file'}]`);
+  writeFileSync(out, JSON.stringify({ generatedFrom: 'package-lock.json production locations', packages, resolved, tracked, untracked, stale, vendored, upstream: upstream.sources.map((s) => ({ id: s.id, component: s.component, url: s.url, sha256: s.sha256, covers: s.covers })) }, null, 2) + '\n');
+  if (!quiet) for (const p of packages) console.log(`  ${p.location}  ${p.name}@${p.version}  ${p.licence}  [${p.files.join(', ') || 'no licence file'}]`);
+  for (const r of resolved) if (!quiet) console.log(`  resolved by upstream text: ${r}`);
   for (const t of tracked) console.warn(`  tracked (release-blocking): ${t.error}; resolution: ${t.resolution}`);
-  for (const v of vendored) console.warn(`  vendored binary (release-blocking): ${v.path}: ${v.status}`);
-  const failures = [...untracked, ...stale, ...(release ? [...tracked.map((t) => `unresolved: ${t.error}`), ...vendored.map((v) => `unresolved: ${v.path}`)] : [])];
+  for (const v of vendored) if (v.releaseBlocking || !quiet) console.warn(`  vendored binary${v.releaseBlocking ? ' (release-blocking)' : ''}: ${v.path}: ${v.status}`);
+  const blocking = vendored.filter((v) => v.releaseBlocking);
+  const failures = [
+    ...untracked,
+    ...stale,
+    ...upstream.errors,
+    ...(release ? [...tracked.map((t) => `unresolved: ${t.error}`), ...blocking.map((v) => `unresolved: ${v.path}`), ...(current ? [] : [`${NOTICES_FILE} is missing or out of date (run node scripts/notices.mjs --write)`])] : []),
+  ];
   if (failures.length) {
     console.error(`notices: ${failures.length} problem(s)${release ? ' (release mode)' : ''}`);
     for (const e of failures) console.error(`  - ${e}`);
     process.exit(1);
   }
-  console.log(`notices: ${packages.length} runtime package location(s) inventoried; ${tracked.length + vendored.length} release-blocking item(s) tracked (build/notices.json)`);
+  console.log(`notices: ${packages.length} runtime package location(s), ${upstream.sources.length} upstream text(s) verified; ${tracked.length + blocking.length} release-blocking item(s); ${NOTICES_FILE} ${write ? 'written' : current ? 'current' : 'out of date'}`);
 }

@@ -1,0 +1,6 @@
+[
+ {"id": 1, "name": "Ann", "city": "Paris, FR", "note": "She said \"hi\"", "day": "2024-02-29", "tags": ["a", "b"], "addr": {"zip": "75001", "street": "Rue \"A\""}},
+ {"id": 2, "name": "", "city": "Berlin", "note": null, "day": null, "tags": [], "addr": null},
+ {"id": 3, "name": null, "city": "", "note": "tab\there\nnew line \\ caf\u00e9", "day": "2024-03-01", "tags": null, "addr": {"zip": "00100", "street": null}},
+ {"id": 4, "name": "O'Neil", "city": "Rome", "day": "2024-03-02", "tags": ["c"], "addr": {"zip": null}}
+]

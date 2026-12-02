@@ -29,7 +29,7 @@ async function axe(page: Page, what: string) {
 }
 /** Imports files through the dialog with the pointer (keyboard-only import has its own test). */
 async function importFiles(page: Page, files: string[], names: Record<number, string> = {}) {
-  await page.getByRole('button', { name: /^(\+ Import|Import CSV or Parquet)$/ }).first().click();
+  await page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Import data' });
   await dialog.getByLabel('Choose local files').setInputFiles(files);
   for (const [i, name] of Object.entries(names)) await dialog.getByRole('textbox').nth(Number(i)).fill(name);
@@ -64,7 +64,7 @@ test.describe('dataset explorer (production build)', () => {
       const a = document.activeElement as HTMLElement | null;
       return a ? `${a.tagName.toLowerCase()}:${(a.getAttribute('aria-label') ?? a.textContent ?? '').trim().slice(0, 40)}` : '';
     });
-    const tabUntil = async (pred: (f: string) => boolean, max = 30) => {
+    const tabUntil = async (pred: (f: string) => boolean, max = 80) => {
       for (let i = 0; i < max; i++) {
         if (pred(await focused())) return;
         await page.keyboard.press(TAB);
@@ -73,12 +73,12 @@ test.describe('dataset explorer (production build)', () => {
     };
     await ready(page, WORKSPACE);
     await axe(page, 'empty workspace');
-    await tabUntil((f) => f === 'button:Import CSV or Parquet');
+    await tabUntil((f) => f === 'button:Import files');
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await expect(dialog.getByLabel('Choose local files')).toBeFocused();
     await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
-    await expect(dialog.getByText('Choose at least one CSV or Parquet file.')).toBeVisible();
+    await expect(dialog.getByText('Choose at least one CSV, TSV, JSON, NDJSON or Parquet file.')).toBeVisible();
     const chooser = page.waitForEvent('filechooser');
     await page.keyboard.press('Space');
     await (await chooser).setFiles([fx('people.csv'), fx('bigints.csv')]);
@@ -109,7 +109,7 @@ test.describe('dataset explorer (production build)', () => {
 
   test('drag and drop adds files to the review; nothing is imported until Import', async ({ page }) => {
     await ready(page, WORKSPACE);
-    await page.getByRole('button', { name: 'Import CSV or Parquet' }).click();
+    await page.getByRole('button', { name: 'Import files' }).click();
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     const data = readFileSync(fx('people.csv')).toString('base64');
     const dt = await page.evaluateHandle((b64) => {
@@ -155,9 +155,9 @@ test.describe('dataset explorer (harness: restart, SQL changes, held imports)', 
 
   test('mixed outcomes: admission refusals at review, an invalid file failing at import, the rest imported', async ({ page }) => {
     await ready(page, `${APP_VIEW}&maxFileBytes=100&maxCombinedBytes=150`);
-    await page.getByRole('button', { name: 'Import CSV or Parquet' }).click();
+    await page.getByRole('button', { name: 'Import files' }).click();
     const dialog = page.getByRole('dialog', { name: 'Import data' });
-    await dialog.getByLabel('Choose local files').setInputFiles([fx('people.csv'), fx('empty.csv'), fx('ragged.csv'), fx('bigints.csv'), fx('expected.json')]);
+    await dialog.getByLabel('Choose local files').setInputFiles([fx('people.csv'), fx('empty.csv'), fx('ragged.csv'), fx('bigints.csv'), path.resolve('tests/e2e/helpers.ts')]);
     await expect(dialog.getByText(/Not imported: The file is 105 bytes|Not imported: The file is 0\.0 MiB, above the configured limit/)).toBeVisible();
     await expect(dialog.getByText('Not imported: The file is empty.')).toBeVisible();
     await expect(dialog.getByText(/Not imported: Unsupported file type/)).toBeVisible();
@@ -200,7 +200,7 @@ test.describe('dataset explorer (harness: restart, SQL changes, held imports)', 
   test('importing state and cancellation: after closing the dialog, Show import progress reopens it and Cancel import works', async ({ page }) => {
     await ready(page, APP_VIEW);
     await page.evaluate(() => { window.__qvHarness!.engine.faults.hold = /^CREATE TABLE/; });
-    await page.getByRole('button', { name: 'Import CSV or Parquet' }).click();
+    await page.getByRole('button', { name: 'Import files' }).click();
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles([fx('people.csv')]);
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();
@@ -222,7 +222,7 @@ test.describe('dataset explorer (harness: restart, SQL changes, held imports)', 
   test('Cancel import in the dialog cancels the running import', async ({ page }) => {
     await ready(page, APP_VIEW);
     await page.evaluate(() => { window.__qvHarness!.engine.faults.hold = /^CREATE TABLE/; });
-    await page.getByRole('button', { name: 'Import CSV or Parquet' }).click();
+    await page.getByRole('button', { name: 'Import files' }).click();
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles([fx('people.csv'), fx('bigints.csv')]);
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();
@@ -428,7 +428,7 @@ test.describe('dataset explorer (harness: restart, SQL changes, held imports)', 
     await ready(page, `${APP_VIEW}&maxFileBytes=10&maxCombinedBytes=10`);
     const file = (name: string, body: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(body) });
     await page.evaluate(() => { window.__qvHarness!.engine.faults.hold = /^CREATE TABLE/; });
-    await page.getByRole('button', { name: 'Import CSV or Parquet' }).click();
+    await page.getByRole('button', { name: 'Import files' }).click();
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles([file('one.csv', 'a\n1\n2\n3\n')]); // 8 bytes
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();

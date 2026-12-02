@@ -45,7 +45,7 @@ function useSize(ref: RefObject<HTMLElement | null>): { width: number; height: n
 
 export interface LayoutProps {
   readonly narrow: boolean;
-  /** Wide screens show the sidebar beside the stack; narrow screens use the drawer. */
+  /** Wide screens show the sidebar beside the stack; narrow screens use the drawer. Null hides it (Studio: Ctrl B). */
   readonly sidebar: ReactNode;
   /** Narrow screens: the datasets drawer toggle and the view tabs. */
   readonly narrowBar: ReactNode;
@@ -64,6 +64,8 @@ export interface LayoutProps {
    * M09). The stack stays mounted but hidden, so the editor keeps its text, selection and history.
    */
   readonly detail?: ReactNode;
+  /** Show `detail` on narrow screens too (the Studio's Profiler and Rules views). */
+  readonly detailOnNarrow?: boolean;
 }
 
 /**
@@ -72,8 +74,8 @@ export interface LayoutProps {
  * one column with the datasets drawer and tabs for Editor, Results, Verdict and Dataset. Both
  * panes stay mounted at every width, so the editor keeps its text, selection and undo history.
  */
-export function Layout({ narrow, sidebar, narrowBar, editor, output, showEditor, editorTabId, layout, onLayout, rootRef, stackRef, detail }: LayoutProps) {
-  const full = !narrow && detail !== undefined && detail !== null;
+export function Layout({ narrow, sidebar, narrowBar, editor, output, showEditor, editorTabId, layout, onLayout, rootRef, stackRef, detail, detailOnNarrow }: LayoutProps) {
+  const full = (!narrow || detailOnNarrow === true) && detail !== undefined && detail !== null;
   const root = useSize(rootRef);
   const stack = useSize(stackRef);
   const medium = useMediaQuery(MEDIUM_QUERY);
@@ -90,12 +92,14 @@ export function Layout({ narrow, sidebar, narrowBar, editor, output, showEditor,
   const style = { '--sidebar-width': `${sidebarPx}px`, ...(editorPx ? { '--editor-height': `${editorPx}px` } : {}) } as CSSProperties;
 
   return (
-    <div ref={rootRef} className="workspace" data-narrow={narrow || undefined} style={style}>
+    <div ref={rootRef} className="workspace" data-narrow={narrow || undefined} data-no-sidebar={(!narrow && sidebar === null) || undefined} style={style}>
       {narrow ? <div className="workspace-bar">{narrowBar}</div> : null}
-      <div id={SIDEBAR_PANE_ID} className="workspace-sidebar">
-        {sidebar}
-      </div>
-      {narrow ? null : (
+      {sidebar === null && !narrow ? null : (
+        <div id={SIDEBAR_PANE_ID} className="workspace-sidebar">
+          {sidebar}
+        </div>
+      )}
+      {narrow || sidebar === null ? null : (
         <Splitter
           orientation="vertical"
           labelledBy={SIDEBAR_TITLE_ID}

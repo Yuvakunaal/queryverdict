@@ -1,0 +1,56 @@
+name: Bug report
+description: Something works differently from the documentation, or a Verdict looks wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. **Do not attach private data.** Reduce the problem to a few synthetic rows that still show it.
+        Security problems (data leaving the tab, a lockdown bypass) go to **Security → Report a vulnerability** instead, not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Smallest data and SQL that show it
+      description: CREATE TABLE and INSERT statements, or a small CSV pasted inline, plus the query you ran or analysed.
+      render: sql
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Verdict (Analyze, findings, expectations, Query Flow)
+        - Running SQL and results
+        - Importing data
+        - Profiler or data quality rules
+        - Worksheets, history or saved work
+        - Layout, keyboard or accessibility
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Firefox 147 on Windows 11
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: QueryVerdict version
+      description: Shown in the landing page footer.
+      placeholder: 1.0.0
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Messages from the Messages tab, screenshots with private data removed.

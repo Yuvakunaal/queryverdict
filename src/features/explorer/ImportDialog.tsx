@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import type { DatasetEntry } from '../../core/datasets/types';
+import type { DatasetEntry, DatasetFormat } from '../../core/datasets/types';
 import type { ReleaseProfile } from '../../core/profile/profile';
 import type { ImportStore } from '../../stores/importStore';
 import { isActiveStage } from '../../stores/importStore';
@@ -7,7 +7,7 @@ import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
 import { FileInput } from '../../ui/FileInput';
-import { formatBytes, friendlyReason, importedBytes, reviewFiles, STAGE } from './model';
+import { acceptAttribute, FORMAT_LABEL, formatBytes, formatNames, friendlyReason, importedBytes, JSON_NUMBER_NOTE, reviewFiles, STAGE } from './model';
 
 export interface ImportDialogProps {
   readonly open: boolean;
@@ -51,9 +51,12 @@ export function ImportDialog({ open, onClose, returnFocus, imports, entries, lim
   const items = batches.flatMap((b) => b.items.map((i) => ({ ...i, batch: b.id })));
   const active = batches.filter((b) => b.items.some((i) => isActiveStage(i.progress.stage)));
   const count = (stage: string) => items.filter((i) => i.progress.stage === stage).length;
+  const formats = formatNames(limits.formats);
+  const allowed: readonly DatasetFormat[] = limits.formats;
+  const jsonEnabled = allowed.includes('json') || allowed.includes('ndjson');
 
   const reason = !engineReady ? 'Import is available when the engine is ready.'
-    : !files.length ? 'Choose at least one CSV or Parquet file.'
+    : !files.length ? `Choose at least one ${formats} file.`
     : blocking ? 'Correct the highlighted table names to continue.'
     : !importable.length ? 'None of the chosen files can be imported.'
     : null;
@@ -147,11 +150,12 @@ export function ImportDialog({ open, onClose, returnFocus, imports, entries, lim
         </div>
       ) : (
         <>
-          <p className="dialog-text muted">CSV or Parquet, imported as session tables. Files stay in this browser session; nothing is uploaded.</p>
+          <p className="dialog-text muted">{formats}, imported as session tables. Files stay in this browser session; nothing is uploaded.</p>
+          {jsonEnabled ? <p className="dialog-text muted">{JSON_NUMBER_NOTE}</p> : null}
           <FileInput
             ref={picker}
             label="Choose local files"
-            accept=".csv,.parquet"
+            accept={acceptAttribute(limits.formats)}
             hint={`Configured limits for this build: ${(limits.maxFileBytes / MIB).toFixed(0)} MiB per file, ${(limits.maxCombinedBytes / MIB).toFixed(0)} MiB in total. These are development limits, not a measured browser capacity.`}
             dropLabel="or drop files here"
             disabled={!engineReady}
@@ -165,7 +169,7 @@ export function ImportDialog({ open, onClose, returnFocus, imports, entries, lim
                   <li key={`${i}-${r.fileName}`} className="file-row" data-invalid={r.refusal || r.nameError ? true : undefined}>
                     <div className="file-head">
                       <span className="file-name">{r.fileName}</span>
-                      <span className="file-meta">{formatBytes(r.bytes)}{r.format ? ` · ${r.format.toUpperCase()}` : ''}</span>
+                      <span className="file-meta">{formatBytes(r.bytes)}{r.format ? ` · ${FORMAT_LABEL[r.format]}` : ''}</span>
                       <Button variant="quiet" className="btn-small" onClick={() => removeAt(i)}>
                         Remove<span className="visually-hidden"> {r.fileName} from the list</span>
                       </Button>

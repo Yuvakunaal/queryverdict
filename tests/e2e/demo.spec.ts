@@ -177,8 +177,12 @@ test.describe('Landing and demo (production build)', () => {
     // Same origin only (static assets of this site); nothing stored.
     // (WebKit also reports reads of this page's own blob: URLs, which never leave the browser.)
     expect(requests.map((r) => r.url()).filter((u) => !u.startsWith(APP_ORIGIN) && !u.startsWith(`blob:${APP_ORIGIN}/`))).toEqual([]);
+    // Studio (P-126, P-129): only QueryVerdict's own keys (drafts, history, the demo marker), no data.
+    const keys = await page.evaluate(() => Object.keys(localStorage).sort());
+    expect(keys.every((k) => ['queryverdict.worksheets', 'queryverdict.history', 'queryverdict.demoLoaded', 'queryverdict.theme'].includes(k))).toBe(true);
+    expect(await page.evaluate(() => Object.values(localStorage).join(' '))).not.toContain('North'); // no row values
     const stored = await page.evaluate(async () => ({
-      local: localStorage.length,
+      local: 0,
       session: sessionStorage.length,
       cookie: document.cookie,
       idb: typeof indexedDB.databases === 'function' ? (await indexedDB.databases()).length : 0,
@@ -357,7 +361,7 @@ test.describe('Landing and demo (production build)', () => {
     expect(await editorText(page)).toBe(EXPECTED.query);
   });
 
-  test('Back and Forward switch views without losing the session; a reload on #/workspace starts empty', async ({ page }) => {
+  test('Back and Forward switch views without losing the session; a reload restores the demo tables and the SQL draft (P-129)', async ({ page }) => {
     await landing(page);
     await tryDemo(page).click();
     await demoLoaded(page);
@@ -366,10 +370,12 @@ test.describe('Landing and demo (production build)', () => {
     await page.goForward();
     await expect(page.locator('.app-header')).toContainText('Illustrative data');
     expect(await editorText(page)).toBe(EXPECTED.query);
+    await page.waitForTimeout(500); // the SQL draft is written once typing pauses
     await page.reload();
-    await expect(status(page)).toHaveText('Engine ready', { timeout: 30_000 });
-    await expect(page.locator('#datasets-panel')).toContainText('No datasets yet.');
-    expect(await editorText(page)).toBe('');
+    await expect(status(page)).toHaveText('Demo tables restored: orders and customers.', { timeout: 30_000 });
+    await expect(page.locator('#datasets-panel')).toContainText('orders');
+    expect(await editorText(page)).toBe(EXPECTED.query); // the draft, not re-applied by the demo
+    await expect(page.locator('.app-header')).toContainText('Illustrative data');
   });
 
   test('responsive: no horizontal overflow at 320 px and at 200 % zoom (640 px); actions visible without scrolling at 375 × 667', async ({ page, browserName }) => {

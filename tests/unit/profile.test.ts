@@ -32,7 +32,7 @@ describe('ReleaseProfile', () => {
 
   it('rejects inconsistent import caps, empty formats, bad memory limits and threads', () => {
     expect(withPatch((p) => ({ ...p, imports: { ...p.imports, maxFileBytes: p.imports.maxCombinedBytes + 1 } }))).toContain('imports.maxFileBytes must not exceed imports.maxCombinedBytes');
-    expect(withPatch((p) => ({ ...p, imports: { ...p.imports, formats: [] } }))).toContain('imports.formats must be a non-empty subset of csv, parquet');
+    expect(withPatch((p) => ({ ...p, imports: { ...p.imports, formats: [] } }))).toContain('imports.formats must be a non-empty subset of csv, tsv, json, ndjson, parquet');
     expect(withPatch((p) => ({ ...p, engine: { ...p.engine, memoryLimit: 'lots' } })).length).toBe(1);
     expect(withPatch((p) => ({ ...p, engine: { ...p.engine, threads: 4 as unknown as 1 } }))).toContain('engine.threads must be 1 (no cross-origin isolation on GitHub Pages)');
   });

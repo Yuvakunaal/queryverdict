@@ -18,6 +18,7 @@ import type { EngineRuntime } from './bootstrap';
 import { ErrorBoundary } from './ErrorBoundary';
 import { SettingsDialog } from './SettingsDialog';
 import { Landing, LANDING_TITLE_ID } from '../features/landing/Landing';
+import { DocsPage, DOCS_TITLE_ID } from '../features/docs/DocsPage';
 import { DemoDialog } from '../features/demo/DemoDialog';
 import { DemoNotice } from '../features/demo/DemoNotice';
 import { demoImpact, type DemoImpact } from '../features/demo/model';
@@ -25,8 +26,18 @@ import type { DemoStore } from '../stores/demoStore';
 import { LANDING_HASH, type Navigation } from '../stores/navigation';
 import { Badge } from '../ui/Badge';
 import { Logo } from '../ui/Logo';
+import { Command as CommandIcon, Keyboard, Lock, Moon, PanelLeft, PanelRight, Plus, Settings as SettingsIcon, Sun } from 'lucide-react';
+import type { Activity, Studio } from './studio';
+import { NARROW_QUERY, useMediaQuery } from '../features/workspace/Layout';
+import { ActivityBar } from '../features/studio/ActivityBar';
+import { Inspector } from '../features/studio/Inspector';
+import { CommandPalette } from '../features/studio/CommandPalette';
+import { buildCommands } from '../features/studio/commands';
+import { useStudioViews } from '../features/studio/useStudioViews';
+import { formatBytes } from '../features/explorer/model';
+import { elapsedText } from '../features/results/ResultsPanel';
 
-const TITLES = { landing: 'QueryVerdict · Your query passed. Did your data?', workspace: 'SQL workspace · QueryVerdict' } as const;
+const TITLES = { landing: 'QueryVerdict · Your query passed. Did your data?', workspace: 'SQL workspace · QueryVerdict', docs: 'Documentation · QueryVerdict' } as const;
 
 export interface AppProps {
   readonly prefs: UiPrefsStore;
@@ -36,6 +47,8 @@ export interface AppProps {
   readonly navigation: Navigation;
   /** The bundled demo's load (M13). */
   readonly demo: DemoStore;
+  /** Worksheets, history, messages and the Studio's view state (P-126). */
+  readonly studio: Studio;
 }
 
 /**
@@ -46,7 +59,10 @@ export interface AppProps {
  * and forth keeps the editor (and its undo history), selections and dialogs' state; the engine
  * session, datasets, results and reports live outside React in any case.
  */
-export function App({ prefs, runtime, workspace, navigation, demo }: AppProps) {
+export function App({ prefs, runtime, workspace, navigation, demo, studio }: AppProps) {
+  const ui = useSyncExternalStore(studio.ui.subscribe, studio.ui.getSnapshot);
+  const wsState = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot);
+  const views = useStudioViews(runtime, workspace, studio);
   const view = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot);
   const demoState = useSyncExternalStore(demo.subscribe, demo.getSnapshot);
   const [entered, setEntered] = useState(view === 'workspace');
@@ -92,7 +108,7 @@ export function App({ prefs, runtime, workspace, navigation, demo }: AppProps) {
     window.scrollTo(0, 0);
     const a = document.activeElement;
     const kept = a instanceof HTMLElement && a !== document.body && a.isConnected && a.getClientRects().length > 0;
-    if (!kept) document.getElementById(view === 'workspace' ? 'workspace' : LANDING_TITLE_ID)?.focus();
+    if (!kept) document.getElementById(view === 'workspace' ? 'workspace' : view === 'docs' ? DOCS_TITLE_ID : LANDING_TITLE_ID)?.focus();
   }, [view]);
 
   // Demo (M13): one action loads the tables and then the example query and expectation. When the
@@ -143,8 +159,76 @@ export function App({ prefs, runtime, workspace, navigation, demo }: AppProps) {
   const announcement = useSyncExternalStore(runtime.announcer.subscribe, runtime.announcer.getSnapshot);
   const status = announcement?.message ?? statusText(engine);
 
+  // Studio (P-126): activity bar, inspector, command palette and global shortcuts.
+  const narrow = useMediaQuery(NARROW_QUERY);
+  const expectationCount = useSyncExternalStore(runtime.expectations.subscribe, runtime.expectations.getSnapshot).length;
+  const paletteButton = useRef<HTMLButtonElement>(null);
+  const paletteOpener = useRef<HTMLElement | null>(null);
+  const paletteReturn = useMemo(() => ({
+    get current(): HTMLElement | null {
+      const o = paletteOpener.current;
+      return o && o.isConnected && o.getClientRects().length > 0 ? o : paletteButton.current;
+    },
+  }), []);
+  const closePalette = useCallback(() => studio.ui.setPalette(false), [studio.ui]);
+  const isActivityActive = useCallback((id: Activity) => {
+    if (id === 'verdict') return ui.activity !== 'profiler' && ui.activity !== 'rules' && wsState.output === 'verdict';
+    if (id === 'flow') return ui.activity !== 'profiler' && ui.activity !== 'rules' && wsState.output === 'flow';
+    if (id === 'profiler' || id === 'rules') return ui.activity === id;
+    return ui.activity === id && ui.sidebar;
+  }, [ui, wsState.output]);
+  const onActivity = useCallback((id: Activity) => {
+    if (id === 'verdict' || id === 'flow') {
+      // Open that output tab, with the editor area back in view.
+      if (ui.activity === 'profiler' || ui.activity === 'rules') studio.ui.setActivity('explorer');
+      workspace.setVerdictDetail(false);
+      workspace.setOutput(id);
+      return;
+    }
+    studio.ui.setActivity(id);
+  }, [studio.ui, ui.activity, workspace]);
+  const focusEditorNow = useCallback(() => focusEditor.current?.(), []);
+  const requestDemoFromPalette = useCallback(() => requestDemo(paletteButton.current ?? document.body), [requestDemo]);
+  const commandsFor = useCallback(() => buildCommands({
+    runtime, workspace, studio, entries, platform,
+    openSettings: () => setSettingsOpen(true),
+    openShortcuts: () => setShortcutsOpen(true),
+    toggleTheme: () => prefs.setTheme(resolvedTheme === 'dark' ? 'light' : 'dark'),
+    focusEditor: focusEditorNow,
+    onActivity,
+    requestDemo: requestDemoFromPalette,
+    goLanding: () => navigation.go('landing'),
+  }), [runtime, workspace, studio, entries, platform, prefs, resolvedTheme, onActivity, requestDemoFromPalette, focusEditorNow, navigation]);
+  useEffect(() => {
+    if (view !== 'workspace') return;
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const k = e.key.toLowerCase();
+      if (k === 'k' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        paletteOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        studio.ui.setPalette(!studio.ui.getSnapshot().palette);
+      } else if (k === 'b' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        studio.ui.toggleSidebar();
+      } else if ((k === 'i' || e.code === 'KeyI') && e.altKey) {
+        e.preventDefault();
+        studio.ui.toggleInspector();
+      } else if (k === 's' && !e.shiftKey && !e.altKey) {
+        // Save the active worksheet in this browser (never the browser's "save page").
+        e.preventDefault();
+        const r = studio.worksheets.save();
+        runtime.announcer.announce(r.ok ? `Saved ${studio.worksheets.active().name}.sql in this browser.` : `Not saved: ${r.error}`);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [view, studio, runtime.announcer]);
+
   return (
     <>
+    {view === 'docs' ? <DocsPage theme={resolvedTheme} onThemeChange={prefs.setTheme} onOpenWorkspace={() => navigation.go('workspace')} /> : null}
     {view === 'landing' ? <Landing onTryDemo={requestDemo} onOpenWorkspace={() => navigation.go('workspace')} demoLoading={demoLoading} theme={resolvedTheme} onThemeChange={prefs.setTheme} /> : null}
     {entered ? (
     <DialogSuspendContext.Provider value={view !== 'workspace'}>
@@ -159,7 +243,7 @@ export function App({ prefs, runtime, workspace, navigation, demo }: AppProps) {
       >
         Skip to SQL editor
       </a>
-      <header className="app-header">
+      <header className="app-header st-header">
         <div className="header-brand">
           <a className="wordmark" href={LANDING_HASH} onClick={(e) => {
             e.preventDefault();
@@ -168,26 +252,77 @@ export function App({ prefs, runtime, workspace, navigation, demo }: AppProps) {
             <Logo />
             QueryVerdict
           </a>
+          <span className="st-slash" aria-hidden="true">/</span>
           <span className="header-context">Local workspace</span>
+          <span className="st-engine" data-tone={engine.state.kind === 'failed' ? 'failed' : engine.state.kind === 'ready' || engine.state.kind === 'busy' ? 'ready' : 'working'} aria-hidden="true">
+            <span className="st-engine-dot" />
+            {engine.state.kind === 'ready' || engine.state.kind === 'busy' ? 'Engine ready' : engine.state.kind === 'failed' ? 'Engine failed' : engine.state.kind === 'recovering' ? 'Recovering' : 'Starting DuckDB'}
+          </span>
           {illustrative ? <Badge>Illustrative data</Badge> : null}
         </div>
         <div className="header-actions">
-          <Button ref={shortcutsButton} className="btn-small" variant="quiet" onClick={() => setShortcutsOpen(true)} aria-haspopup="dialog">
-            Shortcuts
-          </Button>
-          <Button ref={settingsButton} className="btn-small" variant="quiet" onClick={() => setSettingsOpen(true)} aria-haspopup="dialog">
-            Settings
-          </Button>
+          <button ref={paletteButton} type="button" className="st-commands" onClick={() => studio.ui.setPalette(true)} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
+            <CommandIcon size={14} aria-hidden="true" />
+            Commands
+            <kbd aria-hidden="true">{platform === 'apple' ? '⌘ K' : 'Ctrl K'}</kbd>
+          </button>
+          <span className="st-local" title="Files are read in this tab and never uploaded">
+            <Lock size={12} aria-hidden="true" />
+            Local processing
+          </span>
+          <button type="button" className="st-icon-btn" aria-label="New worksheet" title="New worksheet" onClick={() => {
+            studio.worksheets.create();
+            runtime.announcer.announce(`Opened ${studio.worksheets.active().name}.sql.`);
+            focusEditor.current?.();
+          }}>
+            <Plus size={16} aria-hidden="true" />
+          </button>
+          <button ref={shortcutsButton} type="button" className="st-icon-btn" aria-label="Shortcuts" title="Keyboard shortcuts" onClick={() => setShortcutsOpen(true)} aria-haspopup="dialog">
+            <Keyboard size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="st-icon-btn" aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`} title={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => prefs.setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
+            {resolvedTheme === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+          </button>
+          <button ref={settingsButton} type="button" className="st-icon-btn" aria-label="Settings" title="Settings" onClick={() => setSettingsOpen(true)} aria-haspopup="dialog">
+            <SettingsIcon size={16} aria-hidden="true" />
+          </button>
         </div>
       </header>
       <RecoveryNotice view={recovery} engine={engine.state} entries={entries} registry={runtime.datasets.registry} recovery={runtime.recovery} announcer={runtime.announcer} onRetry={() => runtime.start()} />
       <DemoNotice state={demoState} demo={demo} onLoadAgain={requestDemo} />
-      <main id="workspace" tabIndex={-1} className="app-main">
-        <ErrorBoundary label="Workspace content">
-          <h1 className="visually-hidden">SQL workspace</h1>
-          <Workspace runtime={runtime} workspace={workspace} focusEditorRef={focusEditor} demo={demo} onLoadDemo={requestDemo} />
-        </ErrorBoundary>
-      </main>
+      <div className="st-body">
+        <ActivityBar isActive={isActivityActive} onActivity={onActivity} />
+        <main id="workspace" tabIndex={-1} className="app-main">
+          <ErrorBoundary label="Workspace content">
+            <h1 className="visually-hidden">SQL workspace</h1>
+            <Workspace runtime={runtime} workspace={workspace} focusEditorRef={focusEditor} demo={demo} onLoadDemo={requestDemo} studio={studio} views={views.views} />
+          </ErrorBoundary>
+        </main>
+        {ui.inspector && !narrow ? (
+          <ErrorBoundary label="Inspector">
+            <Inspector
+              detail={views.inspectorDetail}
+              onClearDetail={() => studio.ui.select(null)}
+              onClose={() => studio.ui.toggleInspector(false)}
+              query={query.state}
+              report={reportView}
+              engine={engine}
+              profile={runtime.profile}
+              datasets={entries.length}
+              importedBytes={runtime.datasets.registry.importedBytes()}
+              declaredExpectations={expectationCount}
+              rulesSummary={views.rulesSummary}
+              busy={pending}
+              onCancel={() => {
+                const active = ops.find((o) => o.phase === 'active') ?? ops.find((o) => o.phase !== 'settled');
+                if (active) cancelOperation(active.id);
+              }}
+              onOperationDetails={() => setDetailsOpen(true)}
+              onOpenRules={() => studio.ui.setActivity('rules')}
+            />
+          </ErrorBoundary>
+        ) : null}
+      </div>
       <StatusStrip
         engine={engine}
         message={status}
@@ -197,6 +332,21 @@ export function App({ prefs, runtime, workspace, navigation, demo }: AppProps) {
         transactionMayBeOpen={query.transactionMayBeOpen}
         onDetails={() => setDetailsOpen(true)}
         detailsRef={detailsButton}
+        start={
+          <button type="button" className="st-icon-btn st-strip-toggle" aria-label={ui.sidebar ? 'Hide sidebar' : 'Show sidebar'} aria-pressed={ui.sidebar} title="Toggle sidebar (Ctrl B)" onClick={() => studio.ui.toggleSidebar()}>
+            <PanelLeft size={14} aria-hidden="true" />
+          </button>
+        }
+        end={
+          <button type="button" className="st-icon-btn st-strip-toggle" aria-label={ui.inspector ? 'Hide inspector' : 'Show inspector'} aria-pressed={ui.inspector} title="Toggle inspector (Ctrl Alt I)" onClick={() => studio.ui.toggleInspector()}>
+            <PanelRight size={14} aria-hidden="true" />
+          </button>
+        }
+        facts={[
+          `${entries.length} dataset${entries.length === 1 ? '' : 's'} · ${formatBytes(runtime.datasets.registry.importedBytes())}`,
+          `Last query ${query.state.status === 'done' || query.state.status === 'error' ? elapsedText(query.state.elapsedMs) : '–'}`,
+          `Limit ${runtime.profile.results.maxRows.toLocaleString('en-US')} rows`,
+        ]}
       />
       <Dialog open={detailsOpen} title="Operation details" onClose={() => setDetailsOpen(false)} returnFocus={detailsButton} wide focusTitle>
         <OperationDetails
@@ -224,8 +374,13 @@ export function App({ prefs, runtime, workspace, navigation, demo }: AppProps) {
         onLayoutPreset={(p) => workspace.setLayout(LAYOUT_PRESETS[p])}
         onClose={closeSettings}
         returnFocus={settingsButton}
+        history={studio.history}
+        worksheets={studio.worksheets}
+        announce={runtime.announcer.announce}
+        keeper={studio.keeper}
       />
       <ShortcutsDialog open={shortcutsOpen} onClose={closeShortcuts} returnFocus={shortcutsButton} platform={platform} />
+      <CommandPalette open={ui.palette} commandsFor={commandsFor} onClose={closePalette} returnFocus={paletteReturn} />
     </div>
     </DialogSuspendContext.Provider>
     ) : null}

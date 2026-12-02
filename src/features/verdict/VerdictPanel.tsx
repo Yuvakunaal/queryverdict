@@ -14,6 +14,8 @@ import { answerFor, type Answer, type RowFate } from './answer';
 import { count, evidenceBadge, hasValidatedJoin, relationLabel } from './model';
 import { AnalysisBar, EngineNotice, NoAnalysis, StatusMark } from './VerdictStates';
 import { Witnesses } from './Witnesses';
+import { FindingsBrowser, VerdictSummary } from './Diagnostics';
+import { TabList } from '../../ui/Tabs';
 
 export interface VerdictPanelProps {
   readonly view: ReportView;
@@ -33,6 +35,8 @@ export interface VerdictPanelProps {
   /** The app's status region, for the expectation editor. */
   announce?(message: string): void;
   readonly headingRef?: Ref<HTMLHeadingElement>;
+  /** What Run SQL last did, for the summary strip (P-130). */
+  readonly execution?: { readonly state: string; readonly detail?: string };
 }
 
 /**
@@ -41,7 +45,19 @@ export interface VerdictPanelProps {
  * the report store's latest published report and its currency; the panel computes no evidence and
  * decides no authority. Switching to this view never starts an analysis.
  */
-export function VerdictPanel({ view, analysis, engine, expectations, analyzeKeys, detail, cancelHere, onOpenDetail, onBack, onCancel, announce, headingRef }: VerdictPanelProps) {
+type Section = 'overview' | 'findings' | 'join' | 'expectations' | 'witnesses' | 'coverage';
+const SECTIONS: readonly { id: Section; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'findings', label: 'Findings' },
+  { id: 'join', label: 'Join' },
+  { id: 'expectations', label: 'Expectations' },
+  { id: 'witnesses', label: 'Witnesses' },
+  { id: 'coverage', label: 'Coverage' },
+];
+
+export function VerdictPanel({ view, analysis, engine, expectations, analyzeKeys, detail, cancelHere, onOpenDetail, onBack, onCancel, announce, headingRef, execution }: VerdictPanelProps) {
+  // Sections (P-130): Overview shows everything in reading order; the others focus on one part.
+  const [section, setSection] = useState<Section>('overview');
   const id = useId();
   const h = (s: string) => `${id}-${s}`;
   const { report, current } = view;
@@ -110,13 +126,28 @@ export function VerdictPanel({ view, analysis, engine, expectations, analyzeKeys
         </div>
       </header>
 
+      <VerdictSummary execution={execution ?? { state: 'Not shown' }} answer={answer} report={report} />
       <EngineNotice engine={engine} />
       <AnalysisBar state={analysis} {...(cancelHere ? { onCancel } : {})} />
 
+      {report ? (
+        <TabList
+          label="Verdict sections"
+          idBase={h('sec')}
+          className="vd-sections"
+          tabs={SECTIONS.filter((x) => x.id === 'overview' || x.id === 'findings' || x.id === 'expectations' || x.id === 'coverage' || (join && answer?.measured)).map((x) => ({ ...x, controls: h('section-panel') }))}
+          selected={section}
+          onSelect={(id) => setSection(id as Section)}
+        />
+      ) : null}
+      <div id={h('section-panel')} {...(report ? { role: 'tabpanel', 'aria-labelledby': `${h('sec')}-tab-${section}` } : {})} className="vd-section-panel">
+      {report && section === 'findings' ? <FindingsBrowser report={report} current={current} /> : null}
+      {!report || section === 'overview' ? <>
       {!report ? <NoAnalysis analyzeKeys={analyzeKeys} /> : null}
       {report && answer ? <AnswerBlock answer={answer} /> : null}
+      </> : null}
 
-      {report && join && answer?.measured ? (
+      {report && join && answer?.measured && (section === 'overview' || section === 'join') ? (
         <JoinOverview
           join={join}
           evidence={current ? (evidence ?? { label: '', tone: 'neutral' }) : { label: `${evidence?.label ?? ''} · historical`, tone: 'neutral' }}
@@ -124,9 +155,9 @@ export function VerdictPanel({ view, analysis, engine, expectations, analyzeKeys
         />
       ) : null}
 
-      {report && answer?.measured ? <Findings report={report} current={current} headingId={h('findings')} /> : null}
+      {report && answer?.measured && section === 'overview' ? <Findings report={report} current={current} headingId={h('findings')} /> : null}
 
-      {!report || join || report.expectations.length ? (
+      {section !== 'overview' && section !== 'expectations' ? null : !report || join || report.expectations.length ? (
         <section className="vd-section" aria-labelledby={h('expectations')}>
           <div className="vd-section-head">
             <h3 id={h('expectations')}>Expectations</h3>
@@ -147,9 +178,10 @@ export function VerdictPanel({ view, analysis, engine, expectations, analyzeKeys
         <p className="empty-note vd-expect-note">Expectations apply when the query has a join that Verdict can analyze.</p>
       )}
 
-      {report && join && answer?.measured ? <Witnesses join={join} current={current} headingId={h('witnesses')} /> : null}
+      {report && join && answer?.measured && (section === 'overview' || section === 'witnesses') ? <Witnesses join={join} current={current} headingId={h('witnesses')} /> : null}
 
-      {report ? <Coverage report={report} current={current} headingId={h('coverage')} statusFindings={!answer?.measured} /> : null}
+      {report && (section === 'overview' || section === 'coverage') ? <Coverage key={section} report={report} current={current} headingId={h('coverage')} statusFindings={!answer?.measured} expanded={section === 'coverage'} /> : null}
+      </div>
       <CopyDialog mode={copyMode} view={view} onClose={() => setCopyMode(null)} returnFocus={opener === 'replay' ? replayBtn : summaryBtn} />
     </article>
   );

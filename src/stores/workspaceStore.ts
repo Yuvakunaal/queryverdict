@@ -4,7 +4,8 @@
 // or the engine (ARCHITECTURE §18.1, AM-021). Framework-independent.
 import { createStore, type Store } from './createStore';
 
-export type OutputView = 'results' | 'verdict' | 'dataset';
+/** Output tabs (Studio, P-126, adds Chart, Query Flow, Execution Details and Messages). */
+export type OutputView = 'results' | 'chart' | 'verdict' | 'flow' | 'dataset' | 'details' | 'messages';
 
 /**
  * Panel sizes. The sidebar is in CSS pixels, or null for the default of the current breakpoint
@@ -66,11 +67,22 @@ export interface WorkspaceStore extends Store<WorkspaceState> {
   /** Records an explicit action and selects its output view (Results for Run SQL, Verdict for Analyze). */
   request(kind: QueryRequestKind, sql: string): QueryRequest;
   setVerdictDetail(open: boolean): void;
+  /** The editor's main selection (offsets), kept for Run SQL and Analyze; not rendered state. */
+  setSelection(sel: EditorSelectionRange | null): void;
+  selection(): EditorSelectionRange | null;
+}
+
+/** Document offsets of the editor's main selection (from = to for a caret) and its caret. */
+export interface EditorSelectionRange {
+  readonly from: number;
+  readonly to: number;
+  readonly head: number;
 }
 
 export const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 export function createWorkspaceStore(initial: Partial<Pick<WorkspaceState, 'sql' | 'wrap'>> = {}): WorkspaceStore {
+  let selection: EditorSelectionRange | null = null;
   const store = createStore<WorkspaceState>({
     sql: initial.sql ?? '',
     wrap: initial.wrap ?? false,
@@ -108,6 +120,10 @@ export function createWorkspaceStore(initial: Partial<Pick<WorkspaceState, 'sql'
       update(kind === 'run' ? { lastRun: request, output: 'results' } : { lastAnalyze: request, output: 'verdict' });
       return request;
     },
+    setSelection(sel) {
+      selection = sel;
+    },
+    selection: () => selection,
     setVerdictDetail(open) {
       if (open !== store.getSnapshot().verdictDetail) update(open ? { verdictDetail: true, output: 'verdict' } : { verdictDetail: false });
     },

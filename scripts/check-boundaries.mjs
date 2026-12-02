@@ -5,13 +5,19 @@
 //
 // Rules:
 //  B1  Every relative import in src/ resolves to an existing file inside src/ (so production
-//      code can never reach harness/, tests/, scripts/ or spikes/).
+//      code can never reach harness/, tests/, scripts/ or spikes/). One exception, by exact path:
+//      the documentation shown in the site (P-135) is read as text (`?raw`) from DOC_TEXT_FILES,
+//      only by src/features/docs/pages.ts, so the site and GitHub show the same files.
 //  B2  Everything reachable from a src/core module stays inside src/core, and the only
 //      packages it may reach are listed in CORE_ALLOWED_PACKAGES.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+
+/** Documentation files the site renders (P-135): text only, imported by exactly one module. */
+export const DOC_TEXT_FILES = ['docs/USER_GUIDE.md', 'docs/PRIVACY.md'];
+const DOC_TEXT_IMPORTER = 'src/features/docs/pages.ts';
 
 /** Packages src/core may depend on: only the engine (M02, P-016). */
 export const CORE_ALLOWED_PACKAGES = /** @type {string[]} */ (['@duckdb/duckdb-wasm']);
@@ -98,6 +104,7 @@ export function checkBoundaries(rootDir) {
   // B1
   for (const file of sourceFiles(src)) {
     for (const target of edges(file).local) {
+      if (rel(file) === DOC_TEXT_IMPORTER && DOC_TEXT_FILES.includes(rel(target))) continue;
       if (!inside(target, src)) errors.push(`${rel(file)}: imports ${rel(target)}, outside src/ (B1)`);
     }
   }

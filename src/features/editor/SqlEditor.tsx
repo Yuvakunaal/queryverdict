@@ -20,6 +20,8 @@ import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirr
 import { Annotation, Compartment, EditorSelection, EditorState, Prec, RangeSet, RangeSetBuilder, StateField } from '@codemirror/state';
 import { drawSelection, EditorView, GutterMarker, gutterLineClass, highlightActiveLineGutter, keymap, lineNumbers, placeholder, type Command } from '@codemirror/view';
 import { editorAppearance } from './editorTheme';
+import { closeCompletion, completionKeymap } from '@codemirror/autocomplete';
+import { sqlCompletion, type SchemaTable } from './completion';
 import { minimalChange } from './textDiff';
 import { statementAt } from '../../core/query/sqlText';
 
@@ -48,6 +50,11 @@ export interface SqlEditorProps {
   readonly contentId?: string;
   readonly placeholderText?: string;
   onCursor?(position: CursorPosition): void;
+  /**
+   * Tables and their columns for suggestions (Studio, P-131): table names, columns of the tables in
+   * the query (also after an alias, e.g. `o.`), and SQL keywords. Updated without rebuilding the editor.
+   */
+  readonly schema?: readonly SchemaTable[];
 }
 
 /**
@@ -132,6 +139,12 @@ function cursorOf(state: EditorState): CursorPosition {
   return { line: line.number, column: main.head - line.from + 1, selected: Math.abs(main.to - main.from), from: main.from, to: main.to, head: main.head };
 }
 
+/**
+ * Suggestions while typing (P-131): the session's table names, columns of the tables the query
+ * names (with aliases resolved by the SQL language package), and DuckDB SQL keywords in upper
+ * case. The list opens as you type; Enter or a click inserts the choice, Escape closes it. Tab is
+ * never captured (it still leaves the editor, P-088).
+ */
 export function SqlEditor(props: SqlEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -145,6 +158,7 @@ export function SqlEditor(props: SqlEditorProps) {
   const wrapC = useRef(new Compartment());
   const readOnlyC = useRef(new Compartment());
   const attrsC = useRef(new Compartment());
+  const completeC = useRef(new Compartment());
 
   useEffect(() => {
     const parent = host.current;
@@ -152,8 +166,9 @@ export function SqlEditor(props: SqlEditorProps) {
     const p = latest.current;
     const actions = Prec.highest(
       keymap.of([
-        { key: 'Mod-Enter', preventDefault: true, run: () => (latest.current.onRun(), true) },
-        { key: 'Shift-Mod-Enter', preventDefault: true, run: () => (latest.current.onAnalyze(), true) },
+        // Running closes an open suggestion list first, so it never covers the editor afterwards.
+        { key: 'Mod-Enter', preventDefault: true, run: (v) => (closeCompletion(v), latest.current.onRun(), true) },
+        { key: 'Shift-Mod-Enter', preventDefault: true, run: (v) => (closeCompletion(v), latest.current.onAnalyze(), true) },
         { key: 'ArrowRight', run: acrossWrap(true) },
         { key: 'ArrowLeft', run: acrossWrap(false) },
       ]),
@@ -169,7 +184,8 @@ export function SqlEditor(props: SqlEditorProps) {
           highlightActiveLineGutter(),
           history(),
           drawSelection(),
-          keymap.of([...defaultKeymap, ...historyKeymap]),
+          completeC.current.of(sqlCompletion(p.schema ?? [])),
+          keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap]),
           editorAppearance(),
           ...(p.placeholderText ? [placeholder(p.placeholderText)] : []),
           wrapC.current.of(p.wrap ? EditorView.lineWrapping : []),
@@ -208,6 +224,10 @@ export function SqlEditor(props: SqlEditorProps) {
   useEffect(() => {
     view.current?.dispatch({ effects: wrapC.current.reconfigure(props.wrap ? EditorView.lineWrapping : []) });
   }, [props.wrap]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: completeC.current.reconfigure(sqlCompletion(props.schema ?? [])) });
+  }, [props.schema]);
 
   const { readOnly, ariaLabel, describedBy, contentId } = props;
   useEffect(() => {

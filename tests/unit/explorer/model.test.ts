@@ -54,7 +54,7 @@ describe('import review (previews the M03 rules; the importer decides)', () => {
   });
 
   it('refuses unsupported, empty and oversized files with the configured limit, keeping the others', () => {
-    const r = reviewFiles([f('a.json'), f('b.csv', 0), f('c.csv', 1_001), f('d.csv')], [], new Set(), LIMITS, 0);
+    const r = reviewFiles([f('a.txt'), f('b.csv', 0), f('c.csv', 1_001), f('d.csv')], [], new Set(), LIMITS, 0);
     expect(r.map((x) => x.importable)).toEqual([false, false, false, true]);
     expect(r[2]?.refusal).toMatch(/configured limit/);
     expect(r[3]?.proposed).toBe('d');

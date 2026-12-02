@@ -38,6 +38,20 @@ function files(dir: string): string[] {
 }
 
 test.describe('privacy and isolation', () => {
+  test('the licence and third-party notices ship with the site and open from the footer, same-origin (P-133, P-134)', async ({ page }) => {
+    await page.goto(APP);
+    for (const [name, file, must] of [['Licence', 'LICENSE.txt', 'MIT License'], ['Third-party notices', 'THIRD_PARTY_NOTICES.txt', 'Stichting DuckDB Foundation']] as const) {
+      const link = page.getByRole('contentinfo').getByRole('link', { name, exact: true });
+      const href = await link.getAttribute('href');
+      expect(href).toBe(file);
+      const url = new URL(href as string, page.url());
+      expect(url.origin).toBe(new URL(page.url()).origin);
+      const res = await page.request.get(url.href);
+      expect(res.status()).toBe(200);
+      expect(await res.text()).toContain(must);
+    }
+  });
+
   test('only same-origin requests during load and interaction', async ({ page, context }) => {
     const requests = captureRequests(context);
     await page.goto(WORKSPACE);

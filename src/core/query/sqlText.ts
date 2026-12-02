@@ -247,3 +247,32 @@ function stripComments(sql: string): string {
     } else return t;
   }
 }
+
+/**
+ * What Run SQL and Analyze act on (P-097, P-132): with a selection, the statements in it (and the
+ * selected text); otherwise the statement at the caret. `text` is what Analyze reads: one
+ * statement's text, or the selected text when it holds several (Analyze then reports "several
+ * statements"). Empty when there is nothing but whitespace or comments.
+ */
+export function targetOf(sql: string, sel: { readonly from: number; readonly to: number; readonly head: number } | null): { readonly statements: string[]; readonly text: string } {
+  if (sel && sel.to > sel.from) {
+    const selected = sql.slice(sel.from, sel.to);
+    const statements = splitStatements(selected).map((s) => s.text);
+    return { statements, text: statements.length === 1 ? (statements[0] as string) : statements.length ? selected.trim() : '' };
+  }
+  const s = statementAt(sql, sel?.head ?? sql.length);
+  return s ? { statements: [s.text], text: s.text } : { statements: [], text: '' };
+}
+
+/**
+ * True when every statement of `analysed` appears, unchanged and in order, as consecutive
+ * statements of `buffer`: the analysed SQL is still in the editor (P-132). Statements are compared
+ * exactly (only terminators and the whitespace or comments between statements are ignored).
+ */
+export function containsStatements(buffer: string, analysed: string): boolean {
+  const want = splitStatements(analysed).map((s) => s.text);
+  if (!want.length) return buffer.trim() === analysed.trim();
+  const have = splitStatements(buffer).map((s) => s.text);
+  for (let i = 0; i + want.length <= have.length; i++) if (want.every((w, j) => have[i + j] === w)) return true;
+  return false;
+}

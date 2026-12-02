@@ -79,11 +79,32 @@ export function Dialog({ open, title, onClose, initialFocus, returnFocus, wide, 
       returnFocus.current?.focus();
       onClose();
     };
+    // A click on the backdrop (outside the dialog's box) closes it like Escape (P-131). Both the
+    // press and the release must be outside, so selecting text that ends outside never closes it.
+    const outside = (e: MouseEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return e.target === dialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+    };
+    let downOutside = false;
+    const handleDown = (e: PointerEvent) => {
+      downOutside = outside(e);
+    };
+    const handleClick = (e: MouseEvent) => {
+      const close = downOutside && outside(e);
+      downOutside = false;
+      if (!close || !dialog.open) return;
+      returnFocus.current?.focus();
+      onClose();
+    };
     dialog.addEventListener('cancel', handleCancel);
     dialog.addEventListener('close', handleClose);
+    dialog.addEventListener('pointerdown', handleDown);
+    dialog.addEventListener('click', handleClick);
     return () => {
       dialog.removeEventListener('cancel', handleCancel);
       dialog.removeEventListener('close', handleClose);
+      dialog.removeEventListener('pointerdown', handleDown);
+      dialog.removeEventListener('click', handleClick);
     };
   }, [onClose, returnFocus]);
 

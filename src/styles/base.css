@@ -133,9 +133,9 @@ body {
   background: var(--surface-raised);
 }
 .btn[data-variant='primary'] {
-  background: var(--action);
-  border-color: var(--action);
-  color: var(--on-action);
+  background: var(--action-fill, var(--action));
+  border-color: var(--action-fill, var(--action));
+  color: var(--on-action-fill, var(--on-action));
 }
 .btn[data-variant='quiet'] {
   border-color: transparent;

@@ -120,7 +120,7 @@ describe('analysis store', () => {
     reports.setExpectations([NO_LEFT_FAN_OUT]);
     const store = createAnalysisStore({ session: session as unknown as EngineSession, service: svc.factory, reports, announcer });
     store.analyze(r.identity.sqlText, [NO_LEFT_FAN_OUT]);
-    reports.setQueryText(r.identity.sqlText + ' -- edited'); // edited before the hand-off
+    reports.setQueryText(r.identity.sqlText + ' LIMIT 1'); // the analysed statement edited before the hand-off
     svc.pending[0]!.settle(r);
     await tick();
     expect(reports.getSnapshot()).toMatchObject({ current: false, historicalReason: 'query changed' });

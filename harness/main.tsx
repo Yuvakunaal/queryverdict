@@ -8,6 +8,7 @@ import { browserDarkSchemeQuery, createUiPrefsStore } from '../src/stores/uiPref
 import { createWorkspaceStore } from '../src/stores/workspaceStore';
 import { createNavigation, fixedNavigation } from '../src/stores/navigation';
 import { createDemoStore } from '../src/stores/demoStore';
+import { connectStudio, createStudio } from '../src/app/studio';
 import { EditorFixture } from './editor';
 import { engineHarness, faults, FaultyDriver } from './engine';
 import './datasets';
@@ -20,6 +21,8 @@ import '../src/styles/workspace.css';
 import '../src/styles/results.css';
 import '../src/styles/verdict.css';
 import '../src/styles/landing.css';
+import '../src/styles/docs.css';
+import '../src/styles/studio.css';
 
 /** Module-level fault switch, flipped by the fixture buttons (test-only). */
 const fault = { broken: false };
@@ -53,9 +56,11 @@ if (root && view === 'app-faulty') {
   runtime.start();
   const workspace = createWorkspaceStore();
   const demo = createDemoStore({ datasets: runtime.datasets, workspace, expectations: runtime.expectations, announcer: runtime.announcer });
+  const studio = createStudio(null);
+  connectStudio(runtime, workspace, studio);
   createRoot(root).render(
     <StrictMode>
-      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={workspace} navigation={fixedNavigation('workspace')} demo={demo} />
+      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={workspace} navigation={fixedNavigation('workspace')} demo={demo} studio={studio} />
     </StrictMode>,
   );
 } else if (root && view === 'app') {
@@ -88,9 +93,13 @@ if (root && view === 'app-faulty') {
   (window as unknown as { __qvApp: typeof runtime }).__qvApp = runtime;
   (window as unknown as { __qvWorkspace: typeof workspace }).__qvWorkspace = workspace;
   (window as unknown as { __qvDemo: typeof demo }).__qvDemo = demo;
+  // Studio: no browser storage in the harness (tests start clean); `&storage=1` opts in.
+  const studio = createStudio(params.get('storage') === '1' ? window.localStorage : null);
+  connectStudio(runtime, workspace, studio);
+  (window as unknown as { __qvStudio: typeof studio }).__qvStudio = studio;
   createRoot(root).render(
     <StrictMode>
-      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={workspace} navigation={navigation} demo={demo} />
+      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={workspace} navigation={navigation} demo={demo} studio={studio} />
     </StrictMode>,
   );
 } else if (root && view === 'editor') {

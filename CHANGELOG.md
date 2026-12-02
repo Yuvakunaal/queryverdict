@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to QueryVerdict are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - 2026-11-29
+
+The first release: a browser-only SQL workspace that checks what a join did to your rows. Everything runs in the browser tab on DuckDB 1.5.4 compiled to WebAssembly. Nothing is uploaded, and there is no account or backend.
+
+### Verdict (the join check)
+
+- Analyze checks the statement at the cursor, or the selection, which is the same SQL Run SQL runs. For one INNER or LEFT JOIN of two session tables on integer key columns, it reports exact counts of matched, multiplied and dropped rows on each side. It also reports NULL keys, duplicate keys and up to five sample keys per kind. Every count is validated against the engine and cross-checked by a brute-force oracle in the tests.
+- Declared expectations: relationship, no row loss, no fan-out and output row count. Each is reported as held, violated or unchecked, with its evidence.
+- A query outside the supported shape is reported as unsupported, with the reason, and never as passing.
+- The Verdict view shows what Run SQL did next to what Analyze found. It has tabs for Overview, Findings (filter chips with counts), Join, Expectations, Witnesses and Coverage.
+- Query Flow draws the analysed join (inputs, join, output) with the measured counts.
+- A report is current only while the analysed statement, the data, the engine and the expectations are unchanged. Otherwise it is marked historical, and a historical report never shows a current violation.
+- Evidence: a privacy-conscious summary and a version-stamped diagnostic SQL script, copied after a preview. The report exports as Markdown or JSON.
+
+### Workspace
+
+- Import CSV, TSV, JSON, NDJSON and Parquet files as session tables, with schema, a bounded preview and transactional import.
+- SQL editor:
+  - worksheets in tabs, with drafts kept across reloads;
+  - Run SQL on the statement at the cursor or the selection;
+  - suggestions for table names (with row counts) and columns (with types, also after an alias);
+  - Format SQL, a command palette and query history.
+- Results: a bounded grid, bar and line charts, CSV and JSON export, Execution Details and Messages. Includes cancellation and recovery after an engine restart.
+- Column profiler: NULLs, distinct values, minimum, maximum, common values, and for numeric columns, summary statistics and histograms.
+- Data quality rules: unique, not null, non-negative and range.
+- Opt-in copies of imported datasets in the browser's private file storage (OPFS), restored after a reload.
+- A locked-down engine. Statements that change engine settings, or that reach the network or files you did not import, are refused.
+- A landing page and a one-click demo with two synthetic tables.
+- Light and dark themes, full keyboard operation, and automated accessibility checks (axe) in Chromium and WebKit.
+
+### Licence, notices and documentation
+
+- MIT licence.
+- `THIRD_PARTY_NOTICES.md` covers every redistributed component:
+  - the DuckDB engine, its bundled components, Apache Arrow and RapidJSON, from upstream texts at pinned versions, verified by SHA-256;
+  - the bundled JavaScript packages.
+- The licence and notices ship with the site as plain text, linked from the footer. The build fails if the notices are incomplete or out of date.
+- Documentation inside the site at `#/docs`: the user guide and the privacy statement, with search, section links and both themes. The same files are readable on GitHub.
+- A security policy, contributing guide, release checklist, and issue and pull request templates.
+
+### Known limitations
+
+- Not yet deployed publicly. Browser support and dataset size limits are to be confirmed by measurement first.
+- Verdict analyses one join per statement. It does not prove a query correct or check business metrics.
+
+[1.0.0]: https://github.com/Yuvakunaal/queryverdict/releases/tag/v1.0.0

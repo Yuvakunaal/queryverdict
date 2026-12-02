@@ -99,8 +99,13 @@ test.describe('Verdict answer per state (P-106)', () => {
     await analyzeSql(page, 'SELECT * FROM a JOIN b ON a.k = b.k');
     await expect(answer(page)).toHaveAttribute('data-kind', 'unsupported:key-types');
     await expect(answer(page).locator('.vd-answer-headline')).toHaveText(/^The join keys have different types: .*INTEGER.* and .*BIGINT.*\.$/);
-    await analyzeSql(page, 'SELECT 1; SELECT * FROM a JOIN b ON a.k = b.k');
-    await expect(answer(page).locator('.vd-answer-headline')).toHaveText(/^(Analyze reads the whole editor, and it holds 2 statements\.|This is not a single SELECT query, so there is no join to analyze\.)$/);
+    // Analyze acts on the selection (P-132): selecting both statements analyzes both.
+    await page.evaluate((s) => (window as unknown as { __qvWorkspace: { setSql(s: string): void } }).__qvWorkspace.setSql(s), 'SELECT 1; SELECT * FROM a JOIN b ON a.k = b.k');
+    await page.locator('#sql-editor-input').click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
+    await page.getByRole('button', { name: 'Analyze', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __qvApp: Rt }).__qvApp.analyses.getSnapshot().status), { timeout: 30_000 }).toBe('settled');
+    await expect(answer(page).locator('.vd-answer-headline')).toHaveText(/^(The selection holds 2 statements; Analyze checks one at a time\.|This is not a single SELECT query, so there is no join to analyze\.)$/);
     await noJargon(page);
   });
 
@@ -152,7 +157,7 @@ test.describe('Verdict answer per state (P-106)', () => {
     await axe(page, 'loss and fan-out');
     await shot(page, 'answer-loss-fan-out');
     // Historical after an edit: the headline says which, and keeps the earlier answer labelled.
-    await page.evaluate(() => (window as unknown as { __qvWorkspace: { setSql(s: string): void } }).__qvWorkspace.setSql('SELECT * FROM orders o JOIN customers c ON o.customer_id = c.customer_id -- edited'));
+    await page.evaluate(() => (window as unknown as { __qvWorkspace: { setSql(s: string): void } }).__qvWorkspace.setSql('SELECT * FROM orders o JOIN customers c ON o.customer_id = c.customer_id LIMIT 5'));
     await expect(a.locator('.vd-answer-headline')).toHaveText('Historical: The SQL was edited after this analysis.');
     await expect(a).toContainText('Earlier result: The result has 8 rows from 8 orders rows: the same count, but different rows');
     await expect(a).toHaveAttribute('data-tone', 'neutral');
@@ -172,7 +177,7 @@ test.describe('Verdict answer per state (P-106)', () => {
 
   test('test_datasets (README): every scenario’s row fate matches the brute-force counts; the page never scrolls', async ({ page }) => {
     await ready(page);
-    await page.getByRole('button', { name: /^(\+ Import|Import CSV or Parquet)$/ }).first().click();
+    await page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles(['customers.csv', 'orders.csv', 'payments.csv'].map((f) => path.resolve('test_datasets', f)));
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();

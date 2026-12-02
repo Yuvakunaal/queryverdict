@@ -1,4 +1,4 @@
-// Transactional CSV/Parquet import into DuckDB-managed tables (docs/ARCHITECTURE.md §10.2–§10.3,
+// Transactional CSV/TSV/JSON/NDJSON/Parquet import into DuckDB-managed tables (docs/ARCHITECTURE.md §10.2–§10.3,
 // P-046, P-047). One engine operation per file, through the session queue and lease (M02):
 //   checking  → admission already passed; file readable; name resolved against the live catalog
 //   reading   → file registered under /qv-local/ (session drops it if the operation ends early),
@@ -25,12 +25,70 @@ import type { DatasetEntry, DatasetFormat, FileOrigin, ImportOptions, ImportProg
  * DOUBLE type candidate, so large integers and decimals are never silently rounded (they stay
  * exact VARCHAR text unless they fit BIGINT).
  */
-export const CSV_OPTIONS =
-  "header = true, delim = ',', quote = '\"', escape = '\"', skip = 0, allow_quoted_nulls = false, strict_mode = true, " +
+const delimitedOptions = (delim: string) =>
+  `header = true, delim = '${delim}', quote = '"', escape = '"', skip = 0, allow_quoted_nulls = false, strict_mode = true, ` +
   "null_padding = false, ignore_errors = false, auto_type_candidates = ['BOOLEAN', 'BIGINT', 'DATE', 'TIMESTAMP', 'TIME', 'VARCHAR']";
 
+export const CSV_OPTIONS = delimitedOptions(',');
+
+/**
+ * TSV: the same strict policy as CSV (P-047/P-068), with a tab delimiter. The SQL literal holds a
+ * real tab character (U+0009), so nothing depends on how DuckDB interprets a "\t" escape.
+ * Fields may still be quoted with '"' (a tab, newline or quote inside a field needs quoting,
+ * with "" for a literal quote); an unterminated quote or a wrong column count fails the import.
+ */
+export const TSV_OPTIONS = delimitedOptions('\t');
+
+/**
+ * JSON and NDJSON (DuckDB v1.5.4 read_json; source: extension/json at tag v1.5.4):
+ * - `format` is explicit ('array' for .json, 'newline_delimited' for .ndjson/.jsonl), so a file
+ *   is never re-interpreted in another layout; `records = 'true'` requires every top-level value
+ *   to be an object (keys become columns; a missing key is NULL; anything else fails the bind).
+ * - `sample_size = -1` detects types from every value, not the first 20,480, so no value later
+ *   in the file can fail (or be nulled) against a type guessed from a prefix.
+ * - `maximum_depth = -1`: nested objects become STRUCT and arrays LIST, at every depth.
+ * - `map_inference_threshold = -1` turns off MAP inference (which also gates the
+ *   field_appearance_threshold rule), so objects are always STRUCTs with every key that appears.
+ * - `convert_strings_to_integers = false`: JSON strings stay strings (except the engine's
+ *   DATE/TIME/TIMESTAMP/UUID detection of string values, like CSV's DATE/TIMESTAMP/TIME candidates);
+ *   "00123" stays text.
+ * - `ignore_errors = false`: malformed JSON fails the import; no row is dropped.
+ *
+ * PRECISION (cannot be prevented with read_json options in v1.5.4; disclose in the UI):
+ * - Integers that fit 64 bits are exact: BIGINT, or HUGEINT when a value exceeds the signed
+ *   64-bit range (and possibly when negative and non-negative values meet: the engine's numeric
+ *   merge rule reads that way; the e2e test accepts either type). The values are exact either way.
+ * - A number with a fraction or exponent (12.5, 1e3) is parsed as an IEEE-754 double: the column
+ *   is DOUBLE and keeps about 15–17 significant digits (12345678901234567.89 →
+ *   1.2345678901234568e+16). The parser has no exact-decimal mode for such numbers.
+ * - An integer beyond the 64-bit unsigned range is typed DOUBLE and rounded
+ *   (18446744073709551616 → 1.8446744073709552e+19). Its text is kept internally, but only an
+ *   explicit column list could keep it as text, and that would also turn ordinary decimals into
+ *   text printed from the already-rounded double, which is worse.
+ * - A key whose values mix numbers and strings becomes a JSON-typed column holding JSON text.
+ * - The engine's JSON parser also accepts trailing commas and NaN/Infinity literals.
+ */
+const JSON_OPTIONS =
+  "records = 'true', auto_detect = true, sample_size = -1, maximum_depth = -1, map_inference_threshold = -1, " +
+  'convert_strings_to_integers = false, ignore_errors = false';
+
+export const JSON_ARRAY_OPTIONS = `format = 'array', ${JSON_OPTIONS}`;
+export const NDJSON_OPTIONS = `format = 'newline_delimited', ${JSON_OPTIONS}`;
+
 export function readerSql(format: DatasetFormat, path: string): string {
-  return format === 'csv' ? `read_csv(${sqlString(path)}, ${CSV_OPTIONS})` : `read_parquet(${sqlString(path)})`;
+  const file = sqlString(path);
+  switch (format) {
+    case 'csv':
+      return `read_csv(${file}, ${CSV_OPTIONS})`;
+    case 'tsv':
+      return `read_csv(${file}, ${TSV_OPTIONS})`;
+    case 'json':
+      return `read_json(${file}, ${JSON_ARRAY_OPTIONS})`;
+    case 'ndjson':
+      return `read_json(${file}, ${NDJSON_OPTIONS})`;
+    case 'parquet':
+      return `read_parquet(${file})`;
+  }
 }
 
 /** What the importer needs from the registry. */

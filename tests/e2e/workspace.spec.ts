@@ -52,7 +52,7 @@ test.describe('SQL workspace (harness app view)', () => {
     await expect(page.getByRole('region', { name: 'Query' })).toContainText('DuckDB SQL');
     await expect(editor(page)).toBeVisible();
     await expect(page.locator('.cm-lineNumbers')).toBeVisible();
-    await expect(page.getByRole('tablist', { name: 'Output' }).getByRole('tab')).toHaveText(['Results', 'Verdict', 'Dataset']);
+    await expect(page.getByRole('tablist', { name: 'Output' }).getByRole('tab')).toHaveText(['Results', 'Chart', 'Verdict', 'Query Flow', 'Dataset', 'Execution Details', 'Messages']);
     await expect(page.getByRole('contentinfo')).toContainText('Engine ready');
     const overflow = await page.evaluate(() => ({ x: document.documentElement.scrollWidth - innerWidth, y: document.documentElement.scrollHeight - innerHeight }));
     expect(overflow).toEqual({ x: 0, y: 0 });
@@ -128,7 +128,7 @@ test.describe('SQL workspace (harness app view)', () => {
     expect(s.sql).toBe('SELECT 42'); // the binding did not insert a line
     await expect(editor(page)).toBeFocused(); // focus stays on the trigger
     await expect(page.getByRole('tab', { name: 'Results' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('tabpanel')).toContainText('SQL executed');
+    await expect(page.locator('#ws-output-view')).toContainText('SQL executed');
     await expect(page.getByRole('status')).toHaveText('SQL executed · 1 row shown.');
 
     await page.keyboard.press('ControlOrMeta+Shift+Enter');
@@ -137,7 +137,7 @@ test.describe('SQL workspace (harness app view)', () => {
     expect(s.lastRun?.seq).toBe(1); // Analyze never triggers Run
     await expect(page.getByRole('tab', { name: 'Verdict' })).toHaveAttribute('aria-selected', 'true');
     // Not a join: Verdict says so; nothing about the SQL being wrong (M09).
-    await expect(page.getByRole('tabpanel')).toContainText('No join to analyze: this query does not read two tables.');
+    await expect(page.locator('#ws-output-view')).toContainText('No join to analyze: this query does not read two tables.');
     await expect(page.getByRole('status')).toHaveText('Verdict: No join to analyze: this query does not read two tables.');
     await expect(editor(page)).toBeFocused();
     const before = await statements(page);
@@ -161,7 +161,7 @@ test.describe('SQL workspace (harness app view)', () => {
     await expect(page.getByRole('button', { name: 'Run SQL' })).toHaveAttribute('aria-keyshortcuts', /^(Meta|Control)\+Enter$/);
     await expect(page.getByRole('button', { name: 'Analyze' })).toHaveAttribute('aria-keyshortcuts', /^(Meta|Control)\+Shift\+Enter$/);
     await page.getByRole('button', { name: 'Run SQL' }).click();
-    await expect(page.getByRole('tabpanel')).toContainText('Not run');
+    await expect(page.locator('#ws-output-view')).toContainText('Not run');
     await expect(page.getByRole('status')).toHaveText('Not run: The editor is empty. Write a query first.');
     await type(page, 'SELECT 1');
     await page.getByRole('button', { name: 'Analyze' }).click();
@@ -253,7 +253,7 @@ test.describe('SQL workspace (harness app view)', () => {
 
     await page.setViewportSize({ width: 800, height: 700 });
     const views = page.getByRole('tablist', { name: 'Workspace view' });
-    await expect(views.getByRole('tab')).toHaveText(['Editor', 'Results', 'Verdict', 'Dataset']);
+    await expect(views.getByRole('tab')).toHaveText(['Editor', 'Results', 'Chart', 'Verdict', 'Query Flow', 'Dataset', 'Execution Details', 'Messages']);
     await expect(page.getByRole('separator')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Datasets (0)' })).toBeVisible();
     await expect(editor(page)).toBeVisible();
@@ -377,6 +377,9 @@ test.describe('Codex M05 review regressions (harness app view)', () => {
     const verdict = page.getByRole('tablist', { name: 'Output' }).getByRole('tab', { name: 'Verdict' });
     await verdict.click();
     await verdict.focus();
+    // Studio (P-126): the output bar's Export menu button comes after the tabs, then the panel.
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+    await expect(page.getByRole('button', { name: 'Export' })).toBeFocused();
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
     await expect(page.getByRole('tabpanel', { name: 'Verdict' })).toBeFocused();
     await page.setViewportSize({ width: 800, height: 760 });

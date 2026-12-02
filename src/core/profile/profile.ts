@@ -15,7 +15,7 @@ export interface ReleaseProfile {
     recoveryMs: number;
   };
   readonly verdict: { executionPairRows: bigint; maxInputRows: bigint; groupingBytes: bigint; maxKeyColumns: number };
-  readonly imports: { maxFileBytes: number; maxCombinedBytes: number; formats: readonly ('csv' | 'parquet')[] };
+  readonly imports: { maxFileBytes: number; maxCombinedBytes: number; formats: readonly ('csv' | 'tsv' | 'json' | 'ndjson' | 'parquet')[] };
   readonly engine: { memoryLimit: string; threads: 1 };
 }
 
@@ -35,7 +35,7 @@ export const DEFAULT_PROFILE: ReleaseProfile = Object.freeze({
   }),
   verdict: Object.freeze({ executionPairRows: 50_000_000n, maxInputRows: 50_000_000n, groupingBytes: 512n * BigInt(MIB), maxKeyColumns: 8 }),
   // Initial development cap (P-041 candidate ceiling); not a published support limit.
-  imports: Object.freeze({ maxFileBytes: 50 * MIB, maxCombinedBytes: 50 * MIB, formats: Object.freeze(['csv', 'parquet'] as const) }),
+  imports: Object.freeze({ maxFileBytes: 50 * MIB, maxCombinedBytes: 50 * MIB, formats: Object.freeze(['csv', 'tsv', 'json', 'ndjson', 'parquet'] as const) }),
   // Initial development value on the reference machine; set per browser after measurement (M15).
   engine: Object.freeze({ memoryLimit: '2GB', threads: 1 as const }),
 });
@@ -94,7 +94,7 @@ export function validateProfile(p: ReleaseProfile): string[] {
   positiveInteger('imports.maxFileBytes', p.imports.maxFileBytes, out);
   positiveInteger('imports.maxCombinedBytes', p.imports.maxCombinedBytes, out);
   if (p.imports.maxFileBytes > p.imports.maxCombinedBytes) out.push('imports.maxFileBytes must not exceed imports.maxCombinedBytes');
-  if (!Array.isArray(p.imports.formats) || p.imports.formats.length === 0 || p.imports.formats.some((f) => f !== 'csv' && f !== 'parquet')) out.push('imports.formats must be a non-empty subset of csv, parquet');
+  if (!Array.isArray(p.imports.formats) || p.imports.formats.length === 0 || p.imports.formats.some((f) => !['csv', 'tsv', 'json', 'ndjson', 'parquet'].includes(f))) out.push('imports.formats must be a non-empty subset of csv, tsv, json, ndjson, parquet');
   const memory = typeof p.engine.memoryLimit === 'string' ? parseMemoryLimit(p.engine.memoryLimit) : null;
   if (memory === null) out.push(`engine.memoryLimit must look like "2GB" (got ${JSON.stringify(p.engine.memoryLimit)})`);
   else if (memory <= 0) out.push(`engine.memoryLimit must be greater than zero (got ${p.engine.memoryLimit})`);

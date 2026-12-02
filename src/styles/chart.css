@@ -1,0 +1,243 @@
+/* Results "Chart" tab (src/features/results/ChartView.tsx). Colours come from the design tokens
+   only, so light and dark follow the theme. Series: action (cobalt), then SQL string green, SQL
+   literal brown and muted slate; lines are also told apart by dash pattern, and a legend names
+   each series. */
+
+.ch-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  min-width: 0;
+  overflow: auto;
+  height: 100%;
+  box-sizing: border-box;
+  color: var(--text);
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+}
+
+.ch-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--rule) solid var(--border);
+}
+
+.ch-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+fieldset.ch-field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ch-label {
+  padding: 0;
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.ch-select {
+  height: var(--control-height);
+  max-width: 18rem;
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-label);
+}
+
+.ch-select:focus-visible,
+.ch-check input:focus-visible,
+.ch-table summary:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.ch-ys-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  max-height: 6rem;
+  overflow: auto;
+}
+
+.ch-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+  font-size: var(--text-label);
+  cursor: pointer;
+}
+
+.ch-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--action);
+}
+
+.ch-check input:disabled + span {
+  color: var(--text-muted);
+}
+
+.ch-sum {
+  height: var(--control-height);
+}
+
+.ch-scope {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ch-notes {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
+
+.ch-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-label);
+}
+
+.ch-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ch-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--ch-color);
+}
+
+.ch-swatch[data-kind='line'] {
+  width: 18px;
+  height: 0;
+  border-radius: 0;
+  background: none;
+  border-top: 2px solid var(--ch-color);
+}
+
+.ch-swatch[data-kind='line'][data-dash='1'],
+.ch-swatch[data-kind='line'][data-dash='3'] {
+  border-top-style: dashed;
+}
+
+.ch-swatch[data-kind='line'][data-dash='2'] {
+  border-top-style: dotted;
+}
+
+.ch-plot {
+  width: 100%;
+  min-width: 0;
+}
+
+.ch-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.ch-s0 { --ch-color: var(--action); }
+.ch-s1 { --ch-color: var(--sql-string); }
+.ch-s2 { --ch-color: var(--sql-literal); }
+.ch-s3 { --ch-color: var(--text-muted); }
+
+.ch-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.ch-axis {
+  stroke: var(--control-border);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.ch-tick {
+  fill: var(--text-muted);
+}
+
+.ch-bar {
+  fill: var(--ch-color);
+}
+
+.ch-bar:hover {
+  opacity: 0.8;
+}
+
+.ch-line path {
+  fill: none;
+  stroke: var(--ch-color);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.ch-line circle {
+  fill: var(--surface);
+  stroke: var(--ch-color);
+  stroke-width: 1.5;
+}
+
+.ch-table summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--action);
+  font-size: var(--text-label);
+  font-weight: 600;
+  border-radius: var(--radius-control);
+}
+
+.ch-table .table-scroll {
+  margin-top: var(--space-2);
+  max-height: 20rem;
+  overflow: auto;
+}
+
+@media (forced-colors: active) {
+  .ch-bar,
+  .ch-swatch {
+    fill: CanvasText;
+    background: CanvasText;
+  }
+  .ch-line path,
+  .ch-line circle {
+    stroke: CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ch-bar {
+    transition: opacity 120ms;
+  }
+}

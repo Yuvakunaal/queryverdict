@@ -4,7 +4,7 @@ import { AXE_TAGS, WORKSPACE } from './helpers';
 
 const canvas = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 const LIGHT_CANVAS = 'rgb(245, 245, 240)';
-const DARK_CANVAS = 'rgb(16, 20, 29)';
+const DARK_CANVAS = 'rgb(11, 15, 23)';
 
 test.describe('application shell', () => {
   test('loads under the GitHub Pages project subpath with landmarks and status', async ({ page }) => {

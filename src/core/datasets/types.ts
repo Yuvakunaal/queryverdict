@@ -2,7 +2,12 @@
 import type { Store } from '../util/store';
 import type { DataEpoch, Generation, OperationHandle } from '../engine/types';
 
-export type DatasetFormat = 'csv' | 'parquet';
+/**
+ * Import formats (detected from the file extension, src/core/datasets/admission.ts): delimited text
+ * (CSV, TSV), JSON (one top-level array of objects), newline-delimited JSON (.ndjson/.jsonl) and
+ * Parquet. The release profile decides which of them a build admits.
+ */
+export type DatasetFormat = 'csv' | 'tsv' | 'json' | 'ndjson' | 'parquet';
 export type DatasetOrigin = 'imported' | 'sql' | 'demo';
 /** Origins of tables the registry imported from a File (re-importable after an engine restart). */
 export type FileOrigin = Exclude<DatasetOrigin, 'sql'>;
@@ -72,6 +77,8 @@ export interface DatasetRegistry extends Store<readonly DatasetEntry[]> {
   reimport(relation: string): OperationHandle<DatasetEntry>;
   /** Sum of the source file sizes imported on the current engine (what the combined import limit counts). */
   importedBytes(): number;
+  /** The File an imported or demo table was read from (kept by this tab for re-import), if any. */
+  fileOf(relation: string): { readonly file: File; readonly format: DatasetFormat; readonly origin: FileOrigin } | null;
 }
 
 /** Engine catalog as read in one operation (all attached databases and schemas). */

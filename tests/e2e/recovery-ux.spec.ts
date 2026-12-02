@@ -50,7 +50,7 @@ async function shot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 async function importFile(page: Page, file: string) {
-  await page.getByRole('button', { name: /^(\+ Import|Import CSV or Parquet)$/ }).first().click();
+  await page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Import data' });
   await dialog.getByLabel('Choose local files').setInputFiles(path.resolve('tests/fixtures/import', file));
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
@@ -183,7 +183,7 @@ test.describe('recovery UX (harness app view)', () => {
   test('a stalled RPC during import: Cancel cannot stop it, so the engine is replaced within its bounds', async ({ page }) => {
     await ready(page);
     await page.evaluate(() => (window.__qvHarness!.engine.faults.stallRegister = true));
-    await page.getByRole('button', { name: /^(\+ Import|Import CSV or Parquet)$/ }).first().click();
+    await page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles(path.resolve('tests/fixtures/import', 'people.csv'));
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();

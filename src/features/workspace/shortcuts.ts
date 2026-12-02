@@ -40,6 +40,12 @@ export function shortcuts(p: Platform): readonly Shortcut[] {
     { action: 'Smallest or largest panel', scope: 'Focused divider', keys: ['Home'], alt: ['End'] },
     { action: 'Switch tabs', scope: 'Tab list', keys: ['←'], alt: ['→'] },
     { action: 'Close dialog', scope: 'Dialog', keys: ['Esc'] },
+    { action: 'Command palette', scope: 'Workspace', keys: [mod, 'K'], aria: `${modAria}+K` },
+    { action: 'Save worksheet', scope: 'Workspace', keys: [mod, 'S'], aria: `${modAria}+S` },
+    { action: 'Show or hide the sidebar', scope: 'Workspace', keys: [mod, 'B'] },
+    { action: 'Show or hide the inspector', scope: 'Workspace', keys: [mod, p === 'apple' ? '⌥' : 'Alt', 'I'] },
+    { action: 'Rename worksheet', scope: 'Worksheet tab', keys: ['F2'] },
+    { action: 'Move between Query Flow nodes', scope: 'Query Flow', keys: ['Arrow keys'] },
   ];
 }
 

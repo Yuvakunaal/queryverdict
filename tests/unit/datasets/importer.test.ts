@@ -5,6 +5,8 @@ import { createDatasets } from '../../../src/core/datasets/registry';
 import { EngineSession } from '../../../src/core/engine/session';
 import { DEFAULT_PROFILE, type ReleaseProfile } from '../../../src/core/profile/profile';
 import { FakeDriver, type FakeInstance } from '../engine/fake-driver';
+import { JSON_ARRAY_OPTIONS, NDJSON_OPTIONS, TSV_OPTIONS } from '../../../src/core/datasets/importer';
+import type { DatasetFormat } from '../../../src/core/datasets/types';
 
 const PROFILE: ReleaseProfile = { ...DEFAULT_PROFILE, imports: { ...DEFAULT_PROFILE.imports, maxFileBytes: 1_000, maxCombinedBytes: 1_500 } };
 let session: EngineSession;
@@ -57,13 +59,18 @@ function engine(inst: FakeInstance, opts: { failCreate?: boolean; stallCreate?: 
   return tables;
 }
 
-async function setup(opts: Parameters<typeof engine>[1] = {}) {
+async function setup(opts: Parameters<typeof engine>[1] = {}, profile: ReleaseProfile = PROFILE) {
   driver = new FakeDriver();
   session = new EngineSession({ driver, bootMs: 5_000, recoveryMs: 5_000, memoryLimit: '1GB' });
   await session.start();
   const tables = engine(driver.current, opts);
-  return { ...createDatasets(session, PROFILE), tables };
+  return { ...createDatasets(session, profile), tables };
 }
+
+// Every import format enabled. The release profile's `formats` type still lists only csv and
+// parquet (src/core/profile/profile.ts is outside this change), hence the cast.
+const ALL_FORMATS: readonly DatasetFormat[] = ['csv', 'tsv', 'json', 'ndjson', 'parquet'];
+const ALL_PROFILE: ReleaseProfile = { ...PROFILE, imports: { ...PROFILE.imports, formats: ALL_FORMATS as unknown as ReleaseProfile['imports']['formats'] } };
 
 const csv = (name: string, body = 'a\n1\n') => new File([body], name);
 afterEach(() => session?.dispose());
@@ -138,7 +145,7 @@ describe('importer (stand-in engine)', () => {
   it('refused admissions never reach the engine', async () => {
     const { importer } = await setup();
     const before = driver.current.calls.length;
-    const { handles, progress } = importer.import([{ file: csv('a.json') }, { file: new File(['x'.repeat(1_001)], 'big.csv') }, { file: new File([], 'empty.csv') }]);
+    const { handles, progress } = importer.import([{ file: csv('a.txt') }, { file: new File(['x'.repeat(1_001)], 'big.csv') }, { file: new File([], 'empty.csv') }]);
     for (const h of handles) expect((await h.result).terminal.status).toBe('refused');
     expect(driver.current.calls.length).toBe(before);
     expect(progress.getSnapshot().map((p) => p.stage)).toEqual(['failed', 'failed', 'failed']);
@@ -171,6 +178,61 @@ describe('importer (stand-in engine)', () => {
     const r = await h.result;
     expect(r.terminal).toEqual({ status: 'stale', reason: 'generation-changed' });
     expect(registry.getSnapshot()).toEqual([]);
+  });
+});
+
+describe('importer: TSV, JSON and NDJSON use the same transactional path (stand-in engine)', () => {
+  for (const [name, format, reader] of [
+    ['Orders.tsv', 'tsv', `read_csv('/qv-local/<id>.tsv', ${TSV_OPTIONS})`],
+    ['Orders.json', 'json', `read_json('/qv-local/<id>.json', ${JSON_ARRAY_OPTIONS})`],
+    ['Orders.ndjson', 'ndjson', `read_json('/qv-local/<id>.ndjson', ${NDJSON_OPTIONS})`],
+    ['Orders.JSONL', 'ndjson', `read_json('/qv-local/<id>.ndjson', ${NDJSON_OPTIONS})`],
+  ] as const) {
+    it(`${name}: register, BEGIN, CREATE … ${format} reader, COMMIT, drop file; recorded with format ${format}`, async () => {
+      const { importer, registry } = await setup({}, ALL_PROFILE);
+      const r = await importer.import([{ file: csv(name, '{"a": 1}\n') }]).handles[0]!.result;
+      expect(r.terminal.status).toBe('ok');
+      expect(r.value).toMatchObject({ relation: 'orders', state: 'ready', source: { fileName: name, format } });
+      const calls = driver.current.calls.filter((c) => !c.startsWith('SELECT') && !/^(SET|INSTALL|LOAD) /.test(c)).map((c) => c.replace(/\/qv-local\/[0-9a-f-]+/g, '/qv-local/<id>'));
+      expect(calls).toEqual([`REGISTER /qv-local/<id>.${format}`, 'BEGIN TRANSACTION', `CREATE TABLE "orders" AS SELECT * FROM ${reader}`, 'COMMIT', `DROP FILE /qv-local/<id>.${format}`]);
+      await registry.reconcile();
+      expect(registry.getSnapshot().map((e) => [e.relation, e.state])).toEqual([['orders', 'ready']]);
+    });
+  }
+
+  it('a malformed JSON file (CREATE fails) leaves no table and no registered file', async () => {
+    const { importer, tables } = await setup({ failCreate: true }, ALL_PROFILE);
+    const r = await importer.import([{ file: csv('bad.ndjson', '{"a": 1\n') }]).handles[0]!.result;
+    expect(r.terminal).toMatchObject({ status: 'error' });
+    expect(driver.current.calls.filter((c) => !c.startsWith('SELECT')).slice(-2).map((c) => c.replace(/\/qv-local\/[0-9a-f-]+/, '<f>'))).toEqual(['ROLLBACK', 'DROP FILE <f>.ndjson']);
+    expect(tables).toEqual([]);
+  });
+
+  it('cancelling an active TSV import rolls back and unregisters the file', async () => {
+    const { importer, tables } = await setup({ stallCreate: true }, ALL_PROFILE);
+    const { handles } = importer.import([{ file: csv('slow.tsv', 'a\tb\n1\t2\n') }]);
+    await new Promise((r) => setTimeout(r, 20));
+    handles[0]!.cancel();
+    expect((await handles[0]!.result).terminal).toEqual({ status: 'cancelled', by: 'user', stop: 'cooperative' });
+    expect(driver.current.calls.filter((c) => !c.startsWith('SELECT')).slice(-2).map((c) => c.replace(/\/qv-local\/[0-9a-f-]+/, '<f>'))).toEqual(['ROLLBACK', 'DROP FILE <f>.tsv']);
+    expect(tables).toEqual([]);
+  });
+
+  it('re-import after a restart reads the file with its original format', async () => {
+    const { importer, registry } = await setup({}, ALL_PROFILE);
+    await importer.import([{ file: csv('events.jsonl', '{"a": 1}\n') }]).handles[0]!.result;
+    await session.restart('test');
+    engine(driver.current);
+    expect((await registry.reimport('events').result).terminal.status).toBe('ok');
+    expect(driver.current.calls.find((c) => c.startsWith('CREATE TABLE'))).toContain("format = 'newline_delimited'");
+  });
+
+  it('a format the profile does not enable is refused before the engine', async () => {
+    const { importer } = await setup({}, { ...PROFILE, imports: { ...PROFILE.imports, formats: ['csv'] } });
+    const before = driver.current.calls.length;
+    const { handles } = importer.import([{ file: csv('a.tsv') }, { file: csv('b.json') }, { file: csv('c.jsonl') }, { file: csv('d.parquet') }]);
+    for (const h of handles) expect((await h.result).terminal).toMatchObject({ status: 'refused', reason: expect.stringContaining('Unsupported file type') });
+    expect(driver.current.calls.length).toBe(before);
   });
 });
 

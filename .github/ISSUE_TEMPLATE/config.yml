@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Yuvakunaal/queryverdict/security/advisories/new
+    about: Report privately. Please do not open a public issue for security problems.
+  - name: User guide
+    url: https://github.com/Yuvakunaal/queryverdict/blob/main/docs/USER_GUIDE.md
+    about: How every part of QueryVerdict works, with troubleshooting.

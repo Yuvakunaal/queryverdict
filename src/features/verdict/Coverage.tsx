@@ -11,12 +11,12 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
  * supported scope, and the report's identity. The identity details are a disclosure, so they do
  * not crowd the report. Budget values are labelled limits; spent values are labelled measured.
  */
-export function Coverage({ report, current, headingId, statusFindings }: { report: VerdictReport; current: boolean; headingId: string; statusFindings?: boolean }) {
+export function Coverage({ report, current, headingId, statusFindings, expanded }: { report: VerdictReport; current: boolean; headingId: string; statusFindings?: boolean; /** Open on first show (the Coverage tab). */ expanded?: boolean }) {
   const r = report.resources;
   // Without measurements, the analyzer's own findings (every reason, with its evidence) live here.
   const status = statusFindings ? findingViews(report, current).filter((f) => f.category !== 'observed' && f.category !== 'suspicious' && f.category !== 'expectation-violation') : [];
   return (
-    <details className="vd-section vd-all-details">
+    <details className="vd-section vd-all-details" open={expanded || undefined}>
       <summary>
         <h3 id={headingId}>Details</h3>
         <span className="vd-details-hint">what was checked, authority and report identity</span>
