@@ -26,6 +26,11 @@ export interface DemoStore extends Store<DemoState> {
   load(): boolean;
   /** Cancels the load in progress, if any. */
   cancel(): void;
+  /**
+   * After a reload when the demo had been loaded (P-129): loads the demo's tables again, never the
+   * example query or expectation (the restored worksheets stay as they are).
+   */
+  restoreTables(): void;
   /** Puts the example query and expectation in place (the explicit action offered when the example is pending). */
   applyExample(): void;
   /** Dismisses a failure or cancellation notice, or declines a pending example. */
@@ -106,6 +111,27 @@ export function createDemoStore(deps: DemoDeps): DemoStore {
       if (s.status !== 'loading' || !handle) return;
       store.set({ status: 'cancelling', seq: s.seq });
       handle.cancel();
+    },
+    restoreTables() {
+      if (busy()) return;
+      const mine = ++seq;
+      store.set({ status: 'loading', seq: mine });
+      const h = loader(deps.datasets);
+      handle = h;
+      void h.result.then((r) => {
+        if (handle === h) handle = null;
+        const tables = r.value?.tables;
+        if (r.terminal.status === 'ok' && tables) {
+          store.set({ status: 'loaded', seq: mine, tables, example: 'kept' });
+          deps.announcer.announce(`Demo tables restored: ${tables.orders} and ${tables.customers}.`);
+        } else {
+          const status = r.terminal.status === 'cancelled' ? 'cancelled' : 'failed';
+          const reason = r.terminal.status === 'error' ? r.terminal.message : r.terminal.status === 'refused' ? r.terminal.reason : '';
+          const message = demoFailureText(status, r.value?.files ?? [], reason);
+          store.set({ status, seq: mine, message, files: r.value?.files ?? [] });
+          deps.announcer.announce(message);
+        }
+      });
     },
     applyExample() {
       const s = store.getSnapshot();

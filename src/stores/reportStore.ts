@@ -6,6 +6,7 @@
 import type { EngineSession } from '../core/engine/session';
 import { createStore, type Store } from '../core/util/store';
 import { currency } from '../core/verdict/report';
+import { containsStatements } from '../core/query/sqlText';
 import type { ReportSink } from '../core/verdict/service';
 import type { VerdictReport } from '../core/verdict/types';
 
@@ -34,18 +35,21 @@ export function createReportStore(session: EngineSession): ReportStore {
   let queryHash: string | undefined;
   let sqlText: string | undefined;
   let expectations: readonly unknown[] | undefined;
-  const live = () => ({
+  // The analysed SQL is the statement at the cursor or the selection (P-132), so the report stays
+  // current while that SQL is still in the editor, unchanged, among other statements; any edit to
+  // it (or its removal) makes the report historical ("query changed").
+  const live = (report: VerdictReport) => ({
     generation: session.generation,
     epoch: session.epoch,
     state: session.state,
     ...(queryHash !== undefined ? { queryHash } : {}),
-    ...(sqlText !== undefined ? { sqlText } : {}),
+    ...(sqlText !== undefined ? { sqlText: containsStatements(sqlText, report.identity.sqlText) ? report.identity.sqlText : sqlText } : {}),
     ...(expectations !== undefined ? { expectations } : {}),
   });
   const recompute = () => {
     const report = store.getSnapshot().report;
     if (!report) return;
-    const c = currency(report, live());
+    const c = currency(report, live(report));
     const prev = store.getSnapshot();
     if (prev.current === c.current && prev.historicalReason === c.reason) return;
     store.set({ report, current: c.current, ...(c.reason ? { historicalReason: c.reason } : {}) });
@@ -57,7 +61,7 @@ export function createReportStore(session: EngineSession): ReportStore {
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
     publish(report) {
-      const c = currency(report, live());
+      const c = currency(report, live(report));
       store.set({ report, current: c.current, ...(c.reason ? { historicalReason: c.reason } : {}) });
     },
     setQueryHash(hash) {

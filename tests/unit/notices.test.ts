@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { applyExceptions, inventory } from '../../scripts/notices.mjs';
+import { applyExceptions, covered, inventory, noticesText, NOTICES_FILE, upstreamTexts } from '../../scripts/notices.mjs';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -24,15 +24,33 @@ function project(lock: Record<string, Record<string, unknown>>, installed: Recor
 }
 
 describe('notices inventory', () => {
-  it('real closure: every problem is a reviewed, release-blocking exception (M02 engine)', () => {
+  it('real closure: the only problem (DuckDB-WASM ships no licence file) is covered by verified upstream texts; no exceptions remain (P-133)', () => {
     const { packages, errors } = inventory('.');
     const names = packages.map((p) => p.name);
     for (const n of ['react', 'react-dom', 'scheduler', '@duckdb/duckdb-wasm', 'apache-arrow', 'json-bignum']) expect(names).toContain(n);
-    const exceptions = JSON.parse(readFileSync('scripts/notices-exceptions.json', 'utf8'));
-    const { tracked, untracked, stale } = applyExceptions(errors, exceptions);
-    expect([untracked, stale]).toEqual([[], []]);
-    expect(tracked.map((t) => t.error)).toEqual(['node_modules/@duckdb/duckdb-wasm (@duckdb/duckdb-wasm@1.33.1-dev57.0): no licence file in the package']);
-    expect(tracked.every((t) => t.releaseBlocking)).toBe(true);
+    expect(errors).toEqual(['node_modules/@duckdb/duckdb-wasm (@duckdb/duckdb-wasm@1.33.1-dev57.0): no licence file in the package']);
+    const { sources, errors: upstreamErrors } = upstreamTexts();
+    expect(upstreamErrors).toEqual([]);
+    expect(covered(sources, 'npm:@duckdb/duckdb-wasm')).toBe(true);
+    expect(JSON.parse(readFileSync('scripts/notices-exceptions.json', 'utf8'))).toEqual({});
+  });
+
+  it('every vendored extension version is covered, and THIRD_PARTY_NOTICES.md is current', () => {
+    const { sources } = upstreamTexts();
+    for (const key of Object.keys(JSON.parse(readFileSync('scripts/extensions.lock.json', 'utf8')))) expect(covered(sources, `ext:${key.split('/')[0]}`)).toBe(true);
+    const text = noticesText('.', inventory('.').packages, sources);
+    expect(readFileSync(NOTICES_FILE, 'utf8')).toBe(text);
+    for (const must of ['Stichting DuckDB Foundation', 'Apache Arrow', 'RapidJSON', 'Boost Software License', 'Mbed TLS is dual-licensed', '### react ']) expect(text).toContain(must);
+  });
+
+  it('a tampered upstream text fails verification', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'qv-upstream-'));
+    dirs.push(dir);
+    writeFileSync(join(dir, 'sources.json'), JSON.stringify({ sources: [{ id: 'x', component: 'X', url: 'u', sha256: '0'.repeat(64), covers: ['npm:x'] }] }));
+    writeFileSync(join(dir, 'x.txt'), 'changed text');
+    const r = upstreamTexts(dir);
+    expect(r.sources).toEqual([]);
+    expect(r.errors[0]).toMatch(/^upstream text x: SHA-256 [0-9a-f]{64} does not match/);
   });
 
   it('reads the deprecated licenses array (json-bignum declares MIT that way)', () => {

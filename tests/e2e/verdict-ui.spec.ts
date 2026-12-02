@@ -453,7 +453,7 @@ test.describe('Visual Verdict (harness app view)', () => {
     await expect(v.locator('.vd-finding[data-category="expectation-violation"]')).toHaveAttribute('data-tone', 'violation');
 
     // Edit the SQL: historical.
-    await setSql(page, ILLUSTRATIVE_SQL + ' ');
+    await setSql(page, ILLUSTRATIVE_SQL + ' LIMIT 5'); // P-132: the analysed statement itself changes
     await expect(v.locator('.vd-tags .badge')).toHaveText(['Historical', 'Validated evidence']);
     await expect(v.locator('.vd-answer-headline')).toHaveText('Historical: The SQL was edited after this analysis.');
     const violation = v.locator('.vd-finding[data-category="expectation-violation"]');
@@ -574,8 +574,8 @@ test.describe('Visual Verdict (harness app view)', () => {
     const before = await log();
     const tab = page.getByRole('tab', { name: 'Verdict' }).first();
     await tab.focus();
-    await tab.press('ArrowLeft');
-    await expect(page.getByRole('tab', { name: 'Results', selected: true })).toBeFocused();
+    await tab.press('ArrowLeft'); // Studio (P-126): Chart sits between Results and Verdict
+    await expect(page.getByRole('tab', { name: 'Chart', selected: true })).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('tab', { name: 'Verdict', selected: true })).toBeFocused();
     await page.keyboard.press('ControlOrMeta+Shift+Enter'); // outside the editor: nothing happens
@@ -679,7 +679,7 @@ test.describe('Visual Verdict (harness app view)', () => {
       await page.evaluate(() => (window.__qvHarness!.engine.faults.hold = /^ROLLBACK/));
       await page.getByRole('button', { name: 'Analyze', exact: true }).click();
       await expect.poll(() => page.evaluate(() => window.__qvHarness!.engine.held.length)).toBe(1);
-      if (edit === 'sql') await setSql(page, ILLUSTRATIVE_SQL + '\n-- edited while finishing');
+      if (edit === 'sql') await setSql(page, ILLUSTRATIVE_SQL + '\nLIMIT 5');
       else await page.evaluate(() => (window as unknown as { __qvApp: { expectations: { add(e: unknown): unknown } } }).__qvApp.expectations.add({ kind: 'row-count', min: 1 }));
       await page.evaluate(() => {
         const H = window.__qvHarness!.engine;

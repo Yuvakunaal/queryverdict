@@ -596,3 +596,8 @@ kbd,
     max-width: 8rem;
   }
 }
+
+/* Studio (P-126): the sidebar can be hidden (Ctrl B); the editor/output stack takes its place. */
+.workspace[data-no-sidebar] {
+  grid-template-columns: minmax(0, 1fr);
+}

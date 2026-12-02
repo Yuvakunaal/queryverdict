@@ -12,7 +12,7 @@ import { FileImporter, type ImportRecorder } from './importer';
 import { quoteIdent } from './naming';
 import { mergeCatalog } from './reconcile';
 import { beginOwnTransaction } from './transaction';
-import type { CatalogColumn, CatalogObject, CatalogSnapshot, DatasetEntry, DatasetRegistry, TrackedImport } from './types';
+import type { CatalogColumn, CatalogObject, CatalogSnapshot, DatasetEntry, DatasetFormat, DatasetRegistry, FileOrigin, TrackedImport } from './types';
 
 const OBJECTS_SQL = `SELECT 'table'::VARCHAR, database_name::VARCHAR, schema_name::VARCHAR, table_name::VARCHAR, table_oid::VARCHAR, temporary::VARCHAR, (coalesce(sql, '') ILIKE '%GENERATED%')::VARCHAR FROM duckdb_tables() WHERE NOT internal
 UNION ALL SELECT 'view', database_name::VARCHAR, schema_name::VARCHAR, view_name::VARCHAR, view_oid::VARCHAR, temporary::VARCHAR, 'false' FROM duckdb_views() WHERE NOT internal`;
@@ -61,6 +61,11 @@ class Registry implements DatasetRegistry, ImportRecorder {
   private publish(catalog: CatalogSnapshot | null) {
     this.catalog = catalog;
     this.store.set(mergeCatalog({ catalog, tracked: [...this.tracked.values()], generation: this.session.generation, epoch: this.session.epoch }));
+  }
+
+  fileOf(relation: string): { readonly file: File; readonly format: DatasetFormat; readonly origin: FileOrigin } | null {
+    const t = this.tracked.get(relation.toLowerCase());
+    return t ? { file: t.file, format: t.source.format, origin: t.origin ?? 'imported' } : null;
   }
 
   importedBytes(): number {

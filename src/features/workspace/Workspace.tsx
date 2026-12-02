@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
+import { Eraser, Save, Square, Stethoscope, Wand2 } from 'lucide-react';
 import type { EngineRuntime } from '../../app/bootstrap';
 import type { OutputView, QueryRequest, WorkspaceStore } from '../../stores/workspaceStore';
 import { Button } from '../../ui/Button';
@@ -10,12 +11,18 @@ import { EDITOR_PANEL_ID, EDITOR_TITLE_ID, Layout, NARROW_QUERY, OUTPUT_PANEL_ID
 import { detectPlatform, keyLabel, shortcutFor } from './shortcuts';
 import { ResultsPanel } from '../results/ResultsPanel';
 import { isActive, type QueryState } from '../../stores/queryStore';
-import { splitStatements, statementAt } from '../../core/query/sqlText';
+import { splitStatements, targetOf } from '../../core/query/sqlText';
 import { isAnalysisActive, type AnalysisState } from '../../stores/analysisStore';
 import { VerdictPanel } from '../verdict/VerdictPanel';
 import { answerFor } from '../verdict/answer';
 import type { DemoStore } from '../../stores/demoStore';
 import { DemoPanel } from '../demo/DemoPanel';
+import type { Studio } from '../../app/studio';
+import { WorksheetTabs } from '../studio/WorksheetTabs';
+import { EditorMenu } from '../studio/EditorMenu';
+import { HistoryPanel, MessagesView, WorksheetsPanel } from '../studio/Panels';
+import { ExecutionDetails } from '../studio/ExecutionDetails';
+import { formatSql } from '../editor/formatSql';
 
 export const EDITOR_INPUT_ID = 'sql-editor-input';
 const OUTPUT_VIEW_ID = 'ws-output-view';
@@ -25,12 +32,40 @@ type NarrowView = 'editor' | OutputView;
 
 const OUTPUT_TABS: readonly { id: OutputView; label: string }[] = [
   { id: 'results', label: 'Results' },
+  { id: 'chart', label: 'Chart' },
   { id: 'verdict', label: 'Verdict' },
+  { id: 'flow', label: 'Query Flow' },
   { id: 'dataset', label: 'Dataset' },
+  { id: 'details', label: 'Execution Details' },
+  { id: 'messages', label: 'Messages' },
 ];
+
+/** Views supplied by the Studio's modules (chart, query flow, profiler, data quality rules). */
+export interface StudioViews {
+  chart?(state: QueryState): ReactNode;
+  flow?(): ReactNode;
+  profiler?(): ReactNode;
+  rules?(): ReactNode;
+  /** Controls at the end of the output tab bar (Export). */
+  outputActions?(): ReactNode;
+}
+
+/**
+ * Analyze (M09, P-132): the statement at the cursor, or the selection (the same SQL Run SQL
+ * acts on), with the declared expectations, as one Verdict operation on the shared session queue
+ * (UI_SPECIFICATION §4). Nothing is run. Used by the toolbar, the keyboard and Query Flow.
+ */
+export function analyzeTarget(runtime: Pick<EngineRuntime, 'analyses' | 'expectations' | 'announcer'>, workspace: WorkspaceStore): void {
+  const sql = workspace.getSnapshot().sql;
+  const target = targetOf(sql, workspace.selection());
+  if (target.text === '') return runtime.announcer.announce(sql.trim() === '' ? NOT_CONNECTED.empty : NOT_CONNECTED.noStatement);
+  workspace.request('analyze', target.text);
+  runtime.analyses.analyze(target.text, runtime.expectations.values());
+}
 
 export const NOT_CONNECTED = {
   empty: 'The editor is empty. Write a query first.',
+  noStatement: 'There is no statement at the cursor or in the selection (only comments or blank space). Put the cursor in a query, then analyze.',
 } as const;
 
 /**
@@ -54,9 +89,16 @@ export interface WorkspaceProps {
   /** The bundled demo (M13): its load state and the request to load it (which may ask first). */
   readonly demo: DemoStore;
   readonly onLoadDemo: (opener: HTMLElement) => void;
+  /** Worksheets, history, messages and the Studio's view state (P-126). */
+  readonly studio: Studio;
+  readonly views?: StudioViews;
 }
 
-export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo }: WorkspaceProps) {
+export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo, studio, views = {} }: WorkspaceProps) {
+  const ui = useSyncExternalStore(studio.ui.subscribe, studio.ui.getSnapshot);
+  const sheets = useSyncExternalStore(studio.worksheets.subscribe, studio.worksheets.getSnapshot);
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const clearRename = useCallback(() => setRenameId(null), []);
   const demoState = useSyncExternalStore(demo.subscribe, demo.getSnapshot);
   const datasetEntries = useSyncExternalStore(runtime.datasets.registry.subscribe, runtime.datasets.registry.getSnapshot);
   const demoPresent = datasetEntries.filter((e) => e.origin === 'demo' && e.state === 'ready').length >= 2;
@@ -110,12 +152,11 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
   const narrow = useMediaQuery(NARROW_QUERY);
   const [narrowView, setNarrowView] = useState<NarrowView>('editor');
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, column: 1, selected: 0, from: 0, to: 0, head: 0 });
-  // The editor's selection at the moment of Run (read in the action, not rendered).
-  const selection = useRef<CursorPosition | null>(null);
+  // The editor's selection is kept on the store for Run SQL and Analyze (read in the action).
   const onCursor = useCallback((c: CursorPosition) => {
-    selection.current = c;
+    workspace.setSelection(c);
     setCursor(c);
-  }, []);
+  }, [workspace]);
   const platform = useMemo(() => detectPlatform(), []);
   const runKeys = shortcutFor(platform, 'Run SQL');
   const analyzeKeys = shortcutFor(platform, 'Analyze');
@@ -140,23 +181,20 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
   const submit = useCallback(
     (kind: 'run' | 'analyze') => {
       const sql = workspace.getSnapshot().sql;
-      const request = workspace.request(kind, sql);
-      // Narrow screens keep the editor (and focus) where it is; the status region reports the outcome.
-      // Run SQL (Snowflake-style, P-097): a selection runs every statement in it; otherwise the
-      // statement at the cursor runs. The runner refuses an empty set itself, with nothing run.
+      // Run SQL and Analyze act on the same SQL (Snowflake-style, P-097, P-132): a selection's
+      // statements, otherwise the statement at the cursor. Narrow screens keep the editor (and
+      // focus) where it is; the status region reports the outcome.
+      const target = targetOf(sql, workspace.selection());
       if (kind === 'run') {
-        const sel = selection.current;
-        const picked = sel && sel.to > sel.from ? splitStatements(sql.slice(sel.from, sel.to)).map((x) => x.text) : [statementAt(sql, sel?.head ?? sql.length)?.text].filter((x): x is string => !!x);
+        workspace.request(kind, sql);
         // An empty editor is reported as such (the runner refuses it with nothing run).
-        const statements = picked.length || sql.trim() !== '' ? picked : [sql];
+        const statements = target.statements.length || sql.trim() !== '' ? target.statements : [sql];
         return runtime.queries.run(statements, sql);
       }
-      // Analyze (M09): the whole query buffer and the declared expectations, in order, as one
-      // Verdict operation on the shared session queue (UI_SPECIFICATION §4). Nothing is run.
-      if (request.sql.trim() === '') announcer.announce(NOT_CONNECTED.empty);
-      else runtime.analyses.analyze(request.sql, runtime.expectations.values());
+      // Analyze (M09, P-132): that statement and the declared expectations.
+      analyzeTarget(runtime, workspace);
     },
-    [workspace, announcer, runtime.queries, runtime.analyses, runtime.expectations],
+    [workspace, runtime],
   );
   const run = useCallback(() => submit('run'), [submit]);
   const analyze = useCallback(() => submit('analyze'), [submit]);
@@ -249,21 +287,55 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
       onCancel={() => runtime.analyses.cancel()}
       announce={announcer.announce}
       headingRef={verdictHeading}
+      execution={executionSummary(query.state)}
     />
   );
 
+  const activeSheet = studio.worksheets.active();
+  // Suggestions: every table in the session and its columns (from the catalog-reconciled registry).
+  const schema = useMemo(
+    () => datasetEntries.filter((e) => (e.state === 'ready' || e.state === 'changed') && e.columns?.length).map((e) => ({ relation: e.relation, ...(e.rowCount !== undefined && e.state === 'ready' ? { rows: e.rowCount } : {}), columns: e.columns ?? [] })),
+    [datasetEntries],
+  );
+  const save = useCallback(() => {
+    const r = studio.worksheets.save();
+    announcer.announce(r.ok ? `Saved ${studio.worksheets.active().name}.sql in this browser.` : `Not saved: ${r.error}`);
+  }, [studio.worksheets, announcer]);
+  const format = useCallback(() => {
+    const sql = workspace.getSnapshot().sql;
+    if (sql.trim() === '') return announcer.announce(NOT_CONNECTED.empty);
+    workspace.setSql(formatSql(sql));
+    announcer.announce('SQL formatted. Undo in the editor restores the previous layout.');
+  }, [workspace, announcer]);
+  const runAll = useCallback(() => {
+    const sql = workspace.getSnapshot().sql;
+    workspace.request('run', sql);
+    const all = splitStatements(sql).map((x) => x.text);
+    runtime.queries.run(all.length ? all : [sql], sql);
+  }, [workspace, runtime.queries]);
+  const execLabel =
+    running ? (query.state.status === 'queued' ? 'Queued' : query.state.status === 'cancelling' ? 'Cancelling' : 'Running')
+    : analyzing ? 'Analyzing'
+    : query.state.status === 'done' ? 'Completed'
+    : query.state.status === 'error' ? 'Error'
+    : query.state.status === 'cancelled' ? 'Cancelled'
+    : 'Ready';
+
   const editor = (
     <section className="panel editor-panel" aria-labelledby={EDITOR_TITLE_ID} onKeyDownCapture={blockActionChords}>
-      <div className="panel-bar">
-        <h2 id={EDITOR_TITLE_ID} className="panel-title">
+      <WorksheetTabs worksheets={studio.worksheets} announce={announcer.announce} renameId={renameId} onRenameDone={clearRename} />
+      <div className="panel-bar st-toolbar">
+        <h2 id={EDITOR_TITLE_ID} className="visually-hidden">
           Query
         </h2>
-        <span className="lang-label">{LANGUAGE_LABEL}</span>
-        <div className="editor-actions">
-        <Button className="btn-small" variant="quiet" aria-pressed={state.wrap} onClick={() => workspace.setWrap(!state.wrap)}>
-          Wrap lines
+        <Button ref={runButton} className="btn-compact st-run" variant="primary" onClick={run} disabled={engineDown} aria-keyshortcuts={runKeys.aria} title={engineDown ? 'Unavailable: the engine is not running' : `Run SQL: the statement at the cursor, or the selection (${keyLabel(runKeys)})`}>
+          <svg className="run-glyph" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M5.25 3.4c0-.86.94-1.39 1.67-.94l6.06 3.77c.69.43.69 1.43 0 1.86L6.92 11.86c-.73.45-1.67-.08-1.67-.94z" fill="currentColor" />
+          </svg>
+          Run SQL
         </Button>
-        <Button ref={analyzeButton} className="btn-compact" onClick={analyze} disabled={engineDown} aria-keyshortcuts={analyzeKeys.aria} title={engineDown ? 'Unavailable: the engine is not running' : `Analyze (${keyLabel(analyzeKeys)})`}>
+        <Button ref={analyzeButton} className="btn-compact st-analyze" onClick={analyze} disabled={engineDown} aria-keyshortcuts={analyzeKeys.aria} title={engineDown ? 'Unavailable: the engine is not running' : `Analyze (${keyLabel(analyzeKeys)})`}>
+          <Stethoscope size={14} aria-hidden="true" />
           Analyze
         </Button>
         {analyzing ? (
@@ -273,30 +345,53 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
         ) : null}
         {running ? (
           <Button className="btn-compact" variant="destructive" onClick={() => runtime.queries.cancel()} disabled={query.state.status === 'cancelling'}>
+            <Square size={12} aria-hidden="true" />
             {query.state.status === 'cancelling' ? 'Cancelling…' : 'Cancel'}
           </Button>
         ) : null}
-        <Button ref={runButton} className="btn-compact" variant="primary" onClick={run} disabled={engineDown} aria-keyshortcuts={runKeys.aria} title={engineDown ? 'Unavailable: the engine is not running' : `Run SQL (${keyLabel(runKeys)})`}>
-          <svg className="run-glyph" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-            <path d="M5.25 3.4c0-.86.94-1.39 1.67-.94l6.06 3.77c.69.43.69 1.43 0 1.86L6.92 11.86c-.73.45-1.67-.08-1.67-.94z" fill="currentColor" />
-          </svg>
-          Run SQL
+        <span className="st-sep" aria-hidden="true" />
+        <button type="button" className="st-icon-btn" aria-label="Format SQL" title="Format SQL" onClick={format}>
+          <Wand2 size={16} aria-hidden="true" />
+        </button>
+        <button type="button" className="st-icon-btn" aria-label="Save worksheet" title="Save worksheet in this browser (Ctrl S)" aria-keyshortcuts="Control+S Meta+S" onClick={save}>
+          <Save size={16} aria-hidden="true" />
+        </button>
+        <button type="button" className="st-icon-btn" aria-label="Clear editor" title="Clear editor (undo restores it)" onClick={() => {
+          workspace.setSql('');
+          announcer.announce('Editor cleared. Undo in the editor restores the text.');
+        }}>
+          <Eraser size={16} aria-hidden="true" />
+        </button>
+        <EditorMenu
+          sql={state.sql}
+          name={activeSheet.name}
+          onRunAll={runAll}
+          onRename={() => setRenameId(activeSheet.id)}
+          announce={announcer.announce}
+          disabled={engineDown}
+        />
+        <span className="st-spacer" />
+        <span className="st-exec" data-state={execLabel.toLowerCase()} aria-hidden="true">{execLabel}</span>
+        <span className="lang-label">{LANGUAGE_LABEL}</span>
+        <Button className="btn-small" variant="quiet" aria-pressed={state.wrap} onClick={() => workspace.setWrap(!state.wrap)}>
+          Wrap lines
         </Button>
-        </div>
       </div>
       {narrow && latest ? (latest.kind === 'run' ? <QueryLine state={query.state} /> : latest.sql.trim() === '' ? <EmptyNote /> : <AnalysisLine state={analysis} view={reportView} />) : null}
       <div className="editor-host">
         <SqlEditor
+          key={sheets.activeId}
           value={state.sql}
           onChange={workspace.setSql}
           onRun={run}
           onAnalyze={analyze}
-          ariaLabel="SQL editor"
+          ariaLabel={`SQL editor, ${activeSheet.name}.sql`}
           contentId={EDITOR_INPUT_ID}
           describedBy={HINT_ID}
           wrap={state.wrap}
           placeholderText="Write a SQL query"
           onCursor={onCursor}
+          schema={schema}
         />
       </div>
       <div className="panel-foot">
@@ -328,6 +423,7 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
             selected={state.output}
             onSelect={selectOutput}
           />
+          {views.outputActions ? <div className="st-output-actions">{views.outputActions()}</div> : null}
         </div>
       )}
       {/* Focusable, so keyboard users can always move from the tab into its panel (APG Tabs). */}
@@ -336,6 +432,14 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
           <ResultsPanel state={query.state} getStarted={showDemoPanel ? demoPanel : explorer.getStarted} />
         ) : outputView === 'verdict' ? (
           detailOpen ? null : verdictPanel(false)
+        ) : outputView === 'chart' ? (
+          views.chart?.(query.state) ?? null
+        ) : outputView === 'flow' ? (
+          views.flow?.() ?? null
+        ) : outputView === 'details' ? (
+          <ExecutionDetails state={query.state} engine={engine} report={reportView} profile={runtime.profile} />
+        ) : outputView === 'messages' ? (
+          <MessagesView messages={studio.messages} />
         ) : (
           explorer.detail
         )}
@@ -360,11 +464,28 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
     </>
   );
 
+  // The sidebar shows the Explorer, Worksheets or History (or nothing: Ctrl B); narrow screens keep
+  // the datasets drawer. Profiler and Data quality rules replace the editor area (it stays mounted).
+  const sidebarActivity = ui.activity === 'worksheets' || ui.activity === 'history' ? ui.activity : 'explorer';
+  const sidebar = narrow
+    ? explorer.sidebar
+    : !ui.sidebar
+      ? null
+      : sidebarActivity === 'worksheets'
+        ? <WorksheetsPanel worksheets={studio.worksheets} announce={announcer.announce} />
+        : sidebarActivity === 'history'
+          ? <HistoryPanel history={studio.history} onOpen={(sql, name) => {
+              studio.worksheets.create(name, sql);
+              announcer.announce(`Opened the query in ${studio.worksheets.active().name}.sql.`);
+            }} />
+          : explorer.sidebar;
+  const centerView = ui.activity === 'profiler' ? (views.profiler?.() ?? null) : ui.activity === 'rules' ? (views.rules?.() ?? null) : null;
+
   return (
     <>
       <Layout
         narrow={narrow}
-        sidebar={explorer.sidebar}
+        sidebar={sidebar}
         narrowBar={narrowBar}
         editor={editor}
         output={output}
@@ -374,11 +495,22 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
         onLayout={workspace.setLayout}
         rootRef={rootRef}
         stackRef={stackRef}
-        {...(detailOpen ? { detail: <section className="panel verdict-detail" aria-label="Verdict detail">{verdictPanel(true)}</section> } : {})}
+        {...(centerView ? { detail: centerView, detailOnNarrow: true } : detailOpen ? { detail: <section className="panel verdict-detail" aria-label="Verdict detail">{verdictPanel(true)}</section> } : {})}
       />
       {explorer.dialog}
     </>
   );
+}
+
+/** The Verdict's Execution cell: what Run SQL last did (never an answer about correctness). */
+function executionSummary(s: QueryState): { state: string; detail?: string } {
+  switch (s.status) {
+    case 'idle': return { state: 'Not run', detail: 'Analyze does not run the query. Run SQL shows its rows.' };
+    case 'queued': case 'running': case 'cancelling': return { state: 'Running…' };
+    case 'done': return { state: `${s.run.statement === 'select' ? 'SQL executed' : 'Statement executed'}${s.run.result ? ` · ${s.run.result.rows.length.toLocaleString('en-US')} rows` : ''}${s.historical ? ' · earlier result' : ''}` };
+    case 'error': return { state: 'Query failed', detail: s.message.split('\n')[0] ?? '' };
+    default: return { state: s.status === 'cancelled' ? 'Cancelled' : s.status === 'refused' ? 'Not run' : 'Stale', detail: s.message };
+  }
 }
 
 function EmptyNote() {

@@ -63,7 +63,7 @@ const visible = (a: Answer) => [a.headline, ...a.meaning, ...a.next, ...a.effect
 
 describe('state matrix: unsupported queries (one primary reason, the rest listed)', () => {
   it.each([
-    ['multiple statements', [construct('multiple statements', '2 statements; Verdict analyses exactly one SELECT')], 'unsupported:multiple-statements', 'Analyze reads the whole editor, and it holds 2 statements.'],
+    ['multiple statements', [construct('multiple statements', '2 statements; Verdict analyses exactly one SELECT')], 'unsupported:multiple-statements', 'The selection holds 2 statements; Analyze checks one at a time.'],
     ['not a SELECT', [finding('unsupported', 'not-a-select', 'Only one SELECT statement can be analysed (x).', { construct: 'statement' })], 'unsupported:not-select', 'This is not a single SELECT query, so there is no join to analyze.'],
     ['UNION', [construct('set operation (UNION / INTERSECT / EXCEPT)')], 'unsupported:set-operation', 'UNION, INTERSECT and EXCEPT combine several queries; Verdict analyzes one join at a time.'],
     ['no join + GROUP BY + aggregate', [construct('GROUP BY'), construct('function or aggregate in SELECT'), construct('single relation (no join)')], 'unsupported:no-join', 'No join to analyze: this query reads a single table.'],

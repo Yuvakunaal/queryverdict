@@ -129,6 +129,10 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 
+# Local reference material, never committed: the Replit-built prototype the Studio layout was
+# modelled on (P-126). QueryVerdict ships none of its code.
+/Query-Verdict-by-replit/
+
 # Agent-local settings
 .claude/settings.local.json
 

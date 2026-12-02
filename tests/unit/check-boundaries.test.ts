@@ -42,4 +42,11 @@ describe('check-boundaries (resolved import graph, Codex 7.5)', () => {
     expect(checkBoundaries(t)).toContain('src/app/a.ts: imports harness/main.ts, outside src/ (B1)');
     expect(checkBoundaries(tree({ 'src/app/a.ts': "export * from './missing';\n" }))).toContain('src/app/a.ts: cannot resolve import "./missing"');
   });
+
+  it('the documentation exception (P-135) is exact: only pages.ts may read only the listed docs as text', () => {
+    const docs = { 'docs/USER_GUIDE.md': '# Guide\n', 'docs/PRIVACY.md': '# Privacy\n', 'docs/PRD.md': '# PRD\n' };
+    expect(checkBoundaries(tree({ ...docs, 'src/features/docs/pages.ts': "import g from '../../../docs/USER_GUIDE.md?raw';\nexport { g };\n" }))).toEqual([]);
+    expect(checkBoundaries(tree({ ...docs, 'src/features/docs/pages.ts': "import g from '../../../docs/PRD.md?raw';\nexport { g };\n" }))).toContain('src/features/docs/pages.ts: imports docs/PRD.md, outside src/ (B1)');
+    expect(checkBoundaries(tree({ ...docs, 'src/app/a.ts': "import g from '../../docs/USER_GUIDE.md?raw';\nexport { g };\n" }))).toContain('src/app/a.ts: imports docs/USER_GUIDE.md, outside src/ (B1)');
+  });
 });

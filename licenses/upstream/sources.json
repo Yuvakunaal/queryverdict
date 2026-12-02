@@ -1,0 +1,352 @@
+{
+  "about": "Upstream licence and notice texts for components that QueryVerdict redistributes but whose packages do not carry them: the DuckDB-WASM engine (npm package without a licence file), what it links (DuckDB core and its third_party components, Apache Arrow C++, RapidJSON) and the vendored DuckDB parquet and json extensions. Fetched by scripts/fetch-upstream-notices.mjs at pinned tags or commits and verified by SHA-256. DuckDB test-only components (third_party/catch, third_party/imdb) are not built into any shipped binary and are omitted; every other third_party component is included, whether or not a given build compiles it in.",
+  "sources": [
+    {
+      "id": "duckdb-wasm",
+      "component": "DuckDB-WASM 1.33.1-dev57.0",
+      "note": "Licence text from tag v1.33.0, the nearest release before the pinned development build; the npm package ships no licence file.",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb-wasm/v1.33.0/LICENSE",
+      "covers": [
+        "npm:@duckdb/duckdb-wasm"
+      ],
+      "sha256": "7e17fd31249fa875cb3b1c5e05c6c3e99b75509f6a2804ca176c217834de1dcb"
+    },
+    {
+      "id": "duckdb",
+      "component": "DuckDB v1.5.4 (engine core, parquet and json extensions)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "7e17fd31249fa875cb3b1c5e05c6c3e99b75509f6a2804ca176c217834de1dcb"
+    },
+    {
+      "id": "duckdb-third_party-brotli",
+      "component": "Brotli compression (bundled with DuckDB v1.5.4, third_party/brotli)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/brotli/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94"
+    },
+    {
+      "id": "duckdb-third_party-concurrentqueue",
+      "component": "moodycamel ConcurrentQueue (bundled with DuckDB v1.5.4, third_party/concurrentqueue)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/concurrentqueue/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "eaf0df40f77e929cd83cd4485de2bdf806c7908db84a52007a700588f6566331"
+    },
+    {
+      "id": "duckdb-third_party-fast_float",
+      "component": "fast_float (bundled with DuckDB v1.5.4, third_party/fast_float)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/fast_float/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    {
+      "id": "duckdb-third_party-fastpforlib",
+      "component": "FastPFor (bundled with DuckDB v1.5.4, third_party/fastpforlib)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/fastpforlib/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "9ff562631a04b8cb1030c53fdf461bd749c9af0655d86e4f17eb270e935a7fe2"
+    },
+    {
+      "id": "duckdb-third_party-fmt",
+      "component": "{fmt} (bundled with DuckDB v1.5.4, third_party/fmt)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/fmt/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "825c9324e70f8c839c8ba910543dd4a7daee243b86ef960594c11381a19980b8"
+    },
+    {
+      "id": "duckdb-third_party-fsst",
+      "component": "FSST (bundled with DuckDB v1.5.4, third_party/fsst)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/fsst/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "20e9c14ff437a73a6e2b105f1b5aaf9ef24a84d962741c0ab01d04b4910294ab"
+    },
+    {
+      "id": "duckdb-third_party-httplib",
+      "component": "cpp-httplib (bundled with DuckDB v1.5.4, third_party/httplib)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/httplib/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b"
+    },
+    {
+      "id": "duckdb-third_party-hyperloglog",
+      "component": "HyperLogLog (Redis) (bundled with DuckDB v1.5.4, third_party/hyperloglog)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/hyperloglog/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "3a3fcdbaecbeb1e7dea97843961100c637766e59de4674fed809760283b716e1"
+    },
+    {
+      "id": "duckdb-third_party-jaro_winkler",
+      "component": "Jaro-Winkler (bundled with DuckDB v1.5.4, third_party/jaro_winkler)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/jaro_winkler/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "077815ffd10f0677d060e9d5c0059592d28c41d1e9985c848435e0ea17ea06c3"
+    },
+    {
+      "id": "duckdb-third_party-jemalloc",
+      "component": "jemalloc (bundled with DuckDB v1.5.4, third_party/jemalloc)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/jemalloc/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "94aa2caa98c25d942f58b956c71dba6a99ff98fc3a31cbc669fe2a4cd0268b53"
+    },
+    {
+      "id": "duckdb-third_party-libpg_query",
+      "component": "libpg_query (PostgreSQL parser) (bundled with DuckDB v1.5.4, third_party/libpg_query)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/libpg_query/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "2780b6375a5ab1901472b7694958dd0c8c1381a21f0765cbb64e1923d94c6717"
+    },
+    {
+      "id": "duckdb-third_party-lz4",
+      "component": "LZ4 (bundled with DuckDB v1.5.4, third_party/lz4)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/lz4/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "99b8d2d8011d1ce548c5aaf3270c6bee014507fa821c4f9a7e300a9e11015db7"
+    },
+    {
+      "id": "duckdb-third_party-mbedtls",
+      "component": "Mbed TLS (bundled with DuckDB v1.5.4, third_party/mbedtls)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/mbedtls/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b"
+    },
+    {
+      "id": "duckdb-third_party-miniz",
+      "component": "miniz (bundled with DuckDB v1.5.4, third_party/miniz)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/miniz/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "6f20fa7672b00e2e975c291df737cf227addf3ad32e36fef3fe0f416e4664d3d"
+    },
+    {
+      "id": "duckdb-third_party-parquet",
+      "component": "Apache Parquet (format definitions) (bundled with DuckDB v1.5.4, third_party/parquet)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/parquet/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "70b6a7d630fae9f49643f9b16bee42a2feda68301f9c14470e7fb5ad0599bb9f"
+    },
+    {
+      "id": "duckdb-third_party-pcg",
+      "component": "PCG random (bundled with DuckDB v1.5.4, third_party/pcg)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/pcg/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "3febf788fd814bf1f350db169bdc51b28ff7e7596ff1f09cc0181e4fde42b480"
+    },
+    {
+      "id": "duckdb-third_party-pdqsort",
+      "component": "pdqsort (bundled with DuckDB v1.5.4, third_party/pdqsort)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/pdqsort/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "323fc18e35fcf058d69d684022ef844f206cb8fefb2bac1298fa1767e0b9ae38"
+    },
+    {
+      "id": "duckdb-third_party-re2",
+      "component": "RE2 (bundled with DuckDB v1.5.4, third_party/re2)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/re2/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "6040cda75d90b1738292a631d89934c411ef7ffd543c4d6a1b7edfc8edf29449"
+    },
+    {
+      "id": "duckdb-third_party-ska_sort",
+      "component": "ska_sort (bundled with DuckDB v1.5.4, third_party/ska_sort)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/ska_sort/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "3c3a838f6ac2201bb8255b374fad34e3e1de07940c3acdc09e661e118fb75078"
+    },
+    {
+      "id": "duckdb-third_party-skiplist",
+      "component": "skiplist (bundled with DuckDB v1.5.4, third_party/skiplist)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/skiplist/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "3b9cac57dbb2d7ec76298cb0d33afe12f891e1d0dbb38ff17993a14f3480ee7c"
+    },
+    {
+      "id": "duckdb-third_party-snappy",
+      "component": "Snappy (bundled with DuckDB v1.5.4, third_party/snappy)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/snappy/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "55172044f7e241207117448a4d9d6ba1d0925c8ad66b5d4c08c70adfa9cc3de6"
+    },
+    {
+      "id": "duckdb-third_party-snowball",
+      "component": "Snowball stemmer (bundled with DuckDB v1.5.4, third_party/snowball)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/snowball/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "f6f9e4c0e737728ca980de8595ded046d5e077017c1bb0ee05dc794a01434dae"
+    },
+    {
+      "id": "duckdb-third_party-tdigest",
+      "component": "t-digest (bundled with DuckDB v1.5.4, third_party/tdigest)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/tdigest/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"
+    },
+    {
+      "id": "duckdb-third_party-utf8proc",
+      "component": "utf8proc (bundled with DuckDB v1.5.4, third_party/utf8proc)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/utf8proc/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "fbc720fcc90fb44396985646f67e4d19be03e0c0539f7138ed9dc6efba49dc49"
+    },
+    {
+      "id": "duckdb-third_party-vergesort",
+      "component": "vergesort (bundled with DuckDB v1.5.4, third_party/vergesort)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/vergesort/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "12dd392860ea2a3633bce5f33d7eebd4308a7e3386b4372260e5e72be7a64033"
+    },
+    {
+      "id": "duckdb-third_party-yyjson",
+      "component": "yyjson (bundled with DuckDB v1.5.4, third_party/yyjson)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/yyjson/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "734d7fb3eb56f0a04e6b7ab0c5d3634624a8bfaa2acc87a2c03a029b20868cf8"
+    },
+    {
+      "id": "duckdb-third_party-zstd",
+      "component": "Zstandard (bundled with DuckDB v1.5.4, third_party/zstd)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/zstd/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "8b7bc50ec3ecee27224e17d4d316a939fa2ddda9c88e0ddc2f059ce432edbfb9"
+    },
+    {
+      "id": "duckdb-third_party-tdigest-notices",
+      "component": "t-digest NOTICES (bundled with DuckDB v1.5.4)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/tdigest/NOTICES",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "5ded9726da6c5360c0b0ba0725455f57b367dc9b4954bed7ca8f235d26cee33b"
+    },
+    {
+      "id": "duckdb-third_party-thrift",
+      "component": "Apache Thrift (bundled with DuckDB v1.5.4, third_party/thrift)",
+      "url": "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.4/third_party/thrift/thrift/LICENSE",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "23df881cec3192d1f4474633c14eb2ec30a45b84f8daeb82b9de5d2bd3ac8218"
+    },
+    {
+      "id": "arrow-cpp-license",
+      "component": "Apache Arrow C++ (linked into DuckDB-WASM; submodule commit 6a2e19a8)",
+      "url": "https://raw.githubusercontent.com/apache/arrow/6a2e19a852b367c72d7b12da4d104456491ed8b7/LICENSE.txt",
+      "covers": [
+        "npm:@duckdb/duckdb-wasm"
+      ],
+      "sha256": "229dbe29e4e1344e95172f6f3a4277ec0da5c7850cb03897c47f3a24b7afce08"
+    },
+    {
+      "id": "arrow-cpp-notice",
+      "component": "Apache Arrow NOTICE (linked into DuckDB-WASM; submodule commit 6a2e19a8)",
+      "url": "https://raw.githubusercontent.com/apache/arrow/6a2e19a852b367c72d7b12da4d104456491ed8b7/NOTICE.txt",
+      "covers": [
+        "npm:@duckdb/duckdb-wasm"
+      ],
+      "sha256": "b62ea242642d3a18f1e29b0c1fe082415a6943fe158ee22b48cff3762f354009"
+    },
+    {
+      "id": "rapidjson",
+      "component": "RapidJSON (linked into DuckDB-WASM; submodule commit 973dc9c0)",
+      "url": "https://raw.githubusercontent.com/Tencent/rapidjson/973dc9c06dcd3d035ebd039cfb9ea457721ec213/license.txt",
+      "covers": [
+        "npm:@duckdb/duckdb-wasm"
+      ],
+      "sha256": "a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32"
+    },
+    {
+      "id": "boost-license-1.0",
+      "component": "Boost Software License 1.0 (referenced by ska_sort, bundled with DuckDB v1.5.4)",
+      "url": "https://raw.githubusercontent.com/boostorg/boost/boost-1.86.0/LICENSE_1_0.txt",
+      "covers": [
+        "duckdb-core",
+        "ext:v1.5.4"
+      ],
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+    }
+  ]
+}

@@ -1,0 +1,434 @@
+/* Column profiler (workspace studio). Tokens only (docs/DESIGN_SYSTEM.md §3–§5), so light and dark
+   themes both work; every meaning carried by a colour or bar is also given as text. */
+
+.pf {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+}
+
+.pf-mono {
+  font-family: var(--font-mono);
+}
+.pf-muted {
+  color: var(--text-muted);
+}
+.pf-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ---------- Toolbar ---------- */
+.pf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--rule) solid var(--border);
+  background: var(--surface);
+}
+.pf-title {
+  margin: 0;
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  font-weight: 600;
+}
+.pf-select-label {
+  color: var(--text-muted);
+  font-size: var(--text-label);
+}
+.pf-select {
+  min-height: var(--control-height);
+  max-width: 18rem;
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+}
+.pf-select:focus-visible,
+.pf-col-button:focus-visible,
+.pf-table-scroll:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: var(--focus-ring-offset);
+}
+.pf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.pf-actions .btn {
+  gap: var(--space-2);
+}
+
+/* ---------- Status ---------- */
+.pf-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--rule) solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
+.pf-status[data-tone='violation'] {
+  background: var(--violation-bg);
+  color: var(--violation-text);
+}
+.pf-status[data-tone='neutral'] {
+  background: var(--neutral-bg);
+  color: var(--neutral-text);
+}
+.pf-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--neutral-bg);
+  color: var(--neutral-text);
+  font-size: var(--text-label);
+}
+
+/* ---------- Summary ---------- */
+.pf-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.pf-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  margin: 0;
+  border-bottom: var(--rule) solid var(--border);
+}
+.pf-summary-item {
+  padding: var(--space-2) var(--space-4);
+  border-right: var(--rule) solid var(--border);
+}
+.pf-summary-item:last-child {
+  border-right: 0;
+}
+.pf-summary dt {
+  color: var(--text-muted);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+}
+.pf-summary dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9375rem;
+  line-height: var(--leading-ui);
+}
+.pf-notes {
+  margin: 0;
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  border-bottom: var(--rule) solid var(--border);
+}
+.pf-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+}
+.pf-body > .pf-note {
+  padding: var(--space-2) var(--space-4);
+}
+.pf-body[data-outdated] .pf-summary dd,
+.pf-body[data-outdated] .pf-table tbody {
+  color: var(--text-muted);
+}
+
+/* ---------- Column table ---------- */
+.pf-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.pf-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
+.pf-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-1) var(--space-3);
+  background: var(--surface-raised);
+  border-bottom: var(--rule) solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.pf-table thead th.pf-num {
+  text-align: right;
+}
+.pf-table td,
+.pf-table tbody th {
+  height: 2rem;
+  padding: 0 var(--space-3);
+  border-bottom: var(--rule) solid var(--border);
+  text-align: left;
+  font-weight: 400;
+  vertical-align: middle;
+}
+.pf-table td.pf-num {
+  text-align: right;
+}
+.pf-row {
+  cursor: pointer;
+}
+.pf-row:hover {
+  background: var(--surface-raised);
+}
+.pf-row[data-selected] {
+  background: var(--info-bg);
+  box-shadow: inset 2px 0 0 var(--action);
+}
+.pf-col-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.5rem;
+  max-width: 16rem;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pf-col-button .pf-mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-row[data-selected] .pf-col-button {
+  color: var(--info-text);
+  font-weight: 600;
+}
+.pf-type-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+.pf-range {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.pf-value {
+  overflow-wrap: anywhere;
+}
+
+/* Bars: decorative; the exact value is always printed next to them. */
+.pf-null {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pf-meter {
+  display: inline-block;
+  position: relative;
+  width: 3.5rem;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 var(--rule) var(--border);
+}
+.pf-meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--warning-text);
+}
+.pf-meter-fill[data-tone='info'] {
+  background: var(--action);
+}
+.pf-spark {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 1.25rem;
+  vertical-align: middle;
+}
+.pf-spark-bar {
+  display: inline-block;
+  width: 6px;
+  border-radius: 1px 1px 0 0;
+  background: var(--action);
+  opacity: 0.75;
+}
+
+/* Tokens: NULL, empty string, cut text (labelled, never colour-only). */
+.pf-token {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  border-radius: 4px;
+  background: var(--neutral-bg);
+  color: var(--neutral-text);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-style: italic;
+}
+.pf-token[data-token='cut'] {
+  margin-left: 2px;
+  font-style: normal;
+}
+
+/* ---------- Column detail (inspector) ---------- */
+.pf-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text);
+}
+.pf-detail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pf-detail-head .pf-type-icon {
+  color: var(--action);
+}
+.pf-detail-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-ui);
+  font-weight: 600;
+}
+.pf-icon-btn {
+  margin-left: auto;
+  padding: 0 var(--space-2);
+}
+.pf-stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+.pf-stat {
+  display: contents;
+}
+.pf-stat dt {
+  color: var(--text-muted);
+}
+.pf-stat dd {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.pf-section-label {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  font-weight: 600;
+}
+.pf-histogram {
+  margin: 0;
+}
+.pf-histogram-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 12rem;
+}
+.pf-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.pf-axis-line {
+  stroke: var(--control-border);
+  stroke-width: 1;
+}
+.pf-axis {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+.pf-hist-bar {
+  fill: var(--action);
+}
+.pf-hist-bar:hover {
+  fill: var(--focus);
+}
+.pf-common-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.pf-common-table th,
+.pf-common-table td {
+  padding: 2px 0;
+  font-weight: 400;
+  vertical-align: middle;
+}
+.pf-common-value {
+  width: 40%;
+  max-width: 8rem;
+  padding-right: var(--space-2);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.pf-common-bar .pf-meter {
+  width: 100%;
+  height: 8px;
+}
+.pf-common-table .pf-num {
+  width: 5rem;
+  padding-left: var(--space-2);
+  color: var(--text-muted);
+}
+
+@media (forced-colors: active) {
+  .pf-meter-fill,
+  .pf-spark-bar {
+    background: CanvasText;
+  }
+  .pf-hist-bar {
+    fill: CanvasText;
+  }
+  .pf-row[data-selected] {
+    outline: 2px solid Highlight;
+  }
+}

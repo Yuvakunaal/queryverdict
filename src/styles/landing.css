@@ -985,3 +985,58 @@ a.wordmark:hover {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* Workspace tools: a quiet grid on hairlines, three columns, two on mid widths, one on phones. */
+.lp-tools-head {
+  display: grid;
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+  gap: 64px;
+  align-items: end;
+}
+.lp-tools-head .lp-sub {
+  margin: 0;
+}
+.lp-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 56px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--rule) solid var(--lp-hair);
+  border-left: var(--rule) solid var(--lp-hair);
+}
+.lp-tools li {
+  padding: 28px 28px 32px;
+  border-right: var(--rule) solid var(--lp-hair);
+  border-bottom: var(--rule) solid var(--lp-hair);
+}
+.lp-tool-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin-bottom: 16px;
+  color: var(--action);
+}
+.lp-tools p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 24px;
+}
+@media (max-width: 960px) {
+  .lp-tools-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .lp-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .lp-tools {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 40px;
+  }
+  .lp-tools li {
+    padding: 24px 20px;
+  }
+}

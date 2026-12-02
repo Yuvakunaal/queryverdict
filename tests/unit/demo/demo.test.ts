@@ -13,6 +13,7 @@ import { mergeCatalog } from '../../../src/core/datasets/reconcile';
 import { DEMO_EXPECTATION, DEMO_FILES, demoQuery, loadDemo, type DemoLoad } from '../../../src/demo/demo';
 import { demoImpact, type DemoImpactInput } from '../../../src/features/demo/model';
 import { Landing, LANDING_EXAMPLE } from '../../../src/features/landing/Landing';
+import { APP_VERSION } from '../../../src/app/links';
 import { DemoPanel } from '../../../src/features/demo/DemoPanel';
 import { DemoDialog } from '../../../src/features/demo/DemoDialog';
 import { createDemoStore, demoFailureText } from '../../../src/stores/demoStore';
@@ -382,11 +383,13 @@ describe('landing page statements (M13 field 17: verified facts only)', () => {
     expect(html).toContain('id="privacy"');
   });
 
-  it('makes no licence, popularity, capacity, performance or completeness claim (AM-010)', () => {
-    for (const banned of [/open[- ]source/i, /\bMIT\b/, /Apache/i, /licen[cs]ed/i, /stars?\b/i, /downloads/i, /\b\d+\s*(GB|MB)\b/i, /fast(er|est)?\b/i, /every (SQL|bug)/i, /guarantee/i, /all browsers/i, /Safari|Chrome|Firefox/i, /testimonial/i]) {
+  it('states the chosen licence only, and makes no popularity, capacity, performance or completeness claim (AM-010, P-133)', () => {
+    for (const banned of [/Apache/i, /GPL/i, /stars?\b/i, /downloads/i, /\b\d+\s*(GB|MB)\b/i, /fast(er|est)?\b/i, /every (SQL|bug)/i, /guarantee/i, /all browsers/i, /Safari|Chrome|Firefox/i, /testimonial/i]) {
       expect(text).not.toMatch(banned);
     }
-    expect(text).toContain('Source available on GitHub');
+    expect(text).toContain('Open source under the MIT licence');
+    expect(text).toContain(`Version ${APP_VERSION}`);
+    expect(APP_VERSION).toBe((JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version);
   });
 
   it('the only external link is the source repository, opened in a new tab without referrer', () => {

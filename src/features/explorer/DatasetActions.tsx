@@ -88,7 +88,7 @@ export function DatasetActions({ entry, qualified, registry, imports, announcer,
           <input
             ref={picker}
             type="file"
-            accept=".csv,.parquet"
+            accept=".csv,.tsv,.json,.ndjson,.jsonl,.parquet"
             hidden
             onChange={(e) => {
               const f = e.currentTarget.files?.[0];

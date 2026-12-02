@@ -117,9 +117,9 @@ function unsupportedAnswer(report: VerdictReport, p: Presentation): Answer {
   switch (primary.kind) {
     case 'multiple-statements': {
       const n = /^(\d+) statements/.exec(primary.detail)?.[1];
-      headline = `Analyze reads the whole editor, and it holds ${n ?? 'several'} statements.`;
+      headline = `The selection holds ${n ?? 'several'} statements; Analyze checks one at a time.`;
       meaning = ['Verdict analyzes one SELECT at a time. Nothing was measured, and your Run SQL results are unaffected.'];
-      next = ['Keep only the SELECT you want to check in the editor (comment out the other statements), then analyze again.'];
+      next = ['Put the cursor in the SELECT you want to check (or select only that statement), then analyze again.'];
       break;
     }
     case 'not-select':

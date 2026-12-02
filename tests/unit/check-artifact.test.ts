@@ -16,6 +16,9 @@ const clean = {
   'index.html': goodIndex,
   'assets/index.js': 'const ns="http://www.w3.org/2000/svg";const e="https://react.dev/errors/418";',
   'assets/index.css': 'body{color:red}',
+  // P-133: the licence and notices ship as plain text (URLs in them are text, not requests).
+  'LICENSE.txt': 'MIT License',
+  'THIRD_PARTY_NOTICES.txt': 'Source: https://github.com/duckdb/duckdb-wasm',
 };
 
 function fixture(files: Record<string, string>) {
@@ -38,7 +41,12 @@ describe('check-artifact: accepted build', () => {
   it('accepts a clean build, including the exact inert identifier URLs in JS', () => {
     const r = checkArtifact(fixture(clean));
     expect(r.errors).toEqual([]);
-    expect(r.inventory.map((f) => f.file).sort()).toEqual(['assets/index.css', 'assets/index.js', 'index.html']);
+    expect(r.inventory.map((f) => f.file).sort()).toEqual(['LICENSE.txt', 'THIRD_PARTY_NOTICES.txt', 'assets/index.css', 'assets/index.js', 'index.html']);
+  });
+  it('requires the licence and notices, and allows no other text file', () => {
+    const { 'THIRD_PARTY_NOTICES.txt': _n, ...without } = clean;
+    expect(check(without)).toContain('THIRD_PARTY_NOTICES.txt is missing (the licence and notices ship with the site)');
+    expect(check({ ...clean, 'NOTES.txt': 'x' })).toContain('NOTES.txt: unexpected file in the build (not index.html or an allowed asset)');
   });
 });
 

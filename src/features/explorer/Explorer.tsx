@@ -138,7 +138,7 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
       </div>
       <div className="sidebar-foot">
         <strong>Session tables</strong>
-        <p>Reloading clears this workspace.</p>
+        <p>Reloading clears them, unless Keep imported datasets is on (Settings).</p>
       </div>
     </aside>
   );
@@ -153,7 +153,7 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
           <p className="muted">
             {entries.length
               ? 'Choose a dataset in the list to see its schema. Sample rows are read only when you ask for a preview.'
-              : 'Import a CSV or Parquet file, then choose it in the Datasets list to see its schema.'}
+              : 'Import a CSV, TSV, JSON, NDJSON or Parquet file, then choose it in the Datasets list to see its schema.'}
           </p>
         </section>
       )}
@@ -166,14 +166,14 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
       <p>Files stay in this browser session.</p>
       <div className="get-started-actions">
         <Button variant="primary" onClick={(e) => openImport(e.currentTarget)} disabled={!engineReady}>
-          Import CSV or Parquet
+          Import files
         </Button>
         {options.onLoadDemo ? (
           <Button onClick={(e) => options.onLoadDemo?.(e.currentTarget)}>Load demo</Button>
         ) : null}
       </div>
       <ol className="next-steps">
-        <li>Import one or more CSV or Parquet files as session tables.</li>
+        <li>Import one or more CSV, TSV, JSON, NDJSON or Parquet files as session tables.</li>
         <li>Select a dataset to see its columns and types.</li>
         <li>Preview its first rows when you need them.</li>
       </ol>

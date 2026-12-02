@@ -30,6 +30,8 @@ describe('workspace shortcuts (M05)', () => {
   });
 
   it('lists no single-character global shortcut (UI_SPECIFICATION §7)', () => {
-    for (const s of shortcuts('other')) expect(s.keys.length > 1 || ['Tab', 'Esc', 'Home', '←', 'Arrow keys'].includes(s.keys[0] as string)).toBe(true);
+    // F2 is scoped to a focused worksheet tab (rename), not global.
+    for (const s of shortcuts('other')) expect(s.keys.length > 1 || ['Tab', 'Esc', 'Home', '←', 'Arrow keys', 'F2'].includes(s.keys[0] as string)).toBe(true);
+    expect(shortcuts('other').find((s) => s.keys[0] === 'F2')?.scope).toBe('Worksheet tab');
   });
 });

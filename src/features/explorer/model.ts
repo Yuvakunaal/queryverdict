@@ -2,10 +2,9 @@
 // and size formatting, and the per-file review shown before an import. The review only previews
 // what the M03 importer will decide (admission, default names); the importer re-checks everything
 // against the live catalog and its outcome is what the UI reports.
-import { admit } from '../../core/datasets/admission';
+import { acceptedExtensions, admit, orList, type ImportLimits } from '../../core/datasets/admission';
 import { invalidRequestedName, normaliseName, quoteIdent, resolveName } from '../../core/datasets/naming';
 import type { DatasetEntry, DatasetFormat, DatasetOrigin, DatasetState, ImportStage } from '../../core/datasets/types';
-import type { ReleaseProfile } from '../../core/profile/profile';
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'violation';
 
@@ -58,6 +57,22 @@ export function isAmbiguous(entry: Pick<DatasetEntry, 'relation'>, entries: read
   return entries.filter((e) => e.relation.toLowerCase() === key).length > 1;
 }
 
+/** Display names of the import formats. */
+export const FORMAT_LABEL: Record<DatasetFormat, string> = { csv: 'CSV', tsv: 'TSV', json: 'JSON', ndjson: 'NDJSON', parquet: 'Parquet' };
+
+/** "CSV, TSV, JSON, NDJSON or Parquet": the formats this build admits, for the import copy. */
+export const formatNames = (formats: readonly DatasetFormat[]) => orList(formats.map((f) => FORMAT_LABEL[f]));
+
+/** The file picker's accept attribute: exactly the extensions admission accepts. */
+export const acceptAttribute = (formats: readonly DatasetFormat[]) => acceptedExtensions(formats).join(',');
+
+/**
+ * How JSON numbers are typed (DuckDB v1.5.4 read_json; see JSON_OPTIONS in the importer): shown
+ * whenever JSON or NDJSON can be imported, because the rounding cannot be prevented.
+ */
+export const JSON_NUMBER_NOTE =
+  'JSON numbers with a decimal point or exponent, and integers beyond 64 bits, are read as DOUBLE (about 15 to 17 significant digits), so longer values are rounded. Strings are kept exactly.';
+
 export const STAGE: Record<ImportStage, string> = {
   queued: 'Queued', checking: 'Checking', reading: 'Reading the file', committing: 'Saving the table', done: 'Imported', failed: 'Failed', cancelled: 'Cancelled',
 };
@@ -91,7 +106,7 @@ export function reviewFiles(
   files: readonly { readonly name: string; readonly size: number }[],
   edits: readonly (string | undefined)[],
   taken: ReadonlySet<string>,
-  limits: ReleaseProfile['imports'],
+  limits: ImportLimits,
   alreadyImported: number,
 ): FileReview[] {
   const admissions = admit(files, limits, alreadyImported);
@@ -112,4 +127,4 @@ export function reviewFiles(
 }
 
 /** Import errors name the engine's internal virtual path; show "the file" instead. */
-export const friendlyReason = (reason: string | undefined) => (reason ?? 'The import did not complete.').replace(/(\bfile\s+)?'?\/qv-local\/[0-9a-f-]+\.(csv|parquet)'?/gi, 'the file');
+export const friendlyReason = (reason: string | undefined) => (reason ?? 'The import did not complete.').replace(/(\bfile\s+)?'?\/qv-local\/[0-9a-f-]+\.(csv|tsv|json|ndjson|parquet)'?/gi, 'the file');

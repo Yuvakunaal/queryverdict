@@ -66,6 +66,8 @@ export const SCOPED_INERT_URLS = [
 
 /** Files allowed in the build: hashed JS/CSS/WASM assets and the vendored engine extensions. */
 export const ALLOWED_ASSET = /^assets\/[A-Za-z0-9._-]+\.(js|css|wasm)$/;
+/** The licence and third-party notices, as plain text at the site root (P-133). */
+export const NOTICE_FILES = ['LICENSE.txt', 'THIRD_PARTY_NOTICES.txt'];
 /** Vendored DuckDB extensions (scripts/vendor-extensions.mjs); each must match the hash lock. */
 export const EXTENSION_ASSET = /^duckdb-ext\/(v\d+\.\d+\.\d+\/wasm_(eh|mvp)\/(parquet|json)\.duckdb_extension\.wasm)$/;
 
@@ -237,6 +239,7 @@ export function checkArtifact(dir) {
   const present = new Set(rels);
 
   if (!present.has('index.html')) errors.push('index.html is missing');
+  for (const f of NOTICE_FILES) if (!present.has(f)) errors.push(`${f} is missing (the licence and notices ship with the site)`);
   /** @type {Record<string, { sha256: string }>} */
   const lock = existsSync(LOCK_PATH) ? JSON.parse(readFileSync(LOCK_PATH, 'utf8')) : {};
   for (const rel of rels) {
@@ -249,6 +252,7 @@ export function checkArtifact(dir) {
       else if (got !== want) errors.push(`${rel}: SHA-256 ${got} does not match the lock (${want})`);
       continue;
     }
+    if (NOTICE_FILES.includes(rel)) continue;
     if (rel !== 'index.html' && !ALLOWED_ASSET.test(rel)) errors.push(`${rel}: unexpected file in the build (not index.html or an allowed asset)`);
   }
 

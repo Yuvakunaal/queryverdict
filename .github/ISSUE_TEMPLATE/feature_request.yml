@@ -1,0 +1,21 @@
+name: Feature request
+description: A query shape Verdict should support, or something the workspace should do.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you were trying to find out, and where QueryVerdict stopped you. A real (anonymised) query helps more than a description.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: What you would like to happen. If it is a new query shape for Analyze, say what Verdict should measure for it.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: How you handle it today
+      description: The manual SQL or other tool you use instead, if any.

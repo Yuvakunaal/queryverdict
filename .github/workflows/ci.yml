@@ -1,5 +1,5 @@
 # Continuous integration (docs/TESTING_STRATEGY.md §8). No deployment here: Pages deployment is a
-# separate, manually dispatched workflow gated on the licence and notices decision (P-054, AM-022).
+# separate, manually dispatched workflow, added with the M15 release qualification (licence and notices: P-133, P-134).
 # Runs on pull requests (any branch) and on pushes to main; a push to a feature branch alone does
 # not trigger it, so required checks are read from the pull request.
 name: ci

@@ -247,7 +247,7 @@ test.describe('operation status and cancellation (harness app view)', () => {
     await expect(d).toContainText('0 bytes of the 50 MiB combined limit (sum of the source file sizes on this engine)');
     await expect(d).toContainText('with its security settings verified');
     await expect(d).not.toContainText(/supports? (up to )?\d+ ?(GB|MB)|guarantee/i);
-    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(strip(page).getByRole('button', { name: 'Operation details' })).toBeFocused();
   });
 
@@ -260,7 +260,8 @@ test.describe('operation status and cancellation (harness app view)', () => {
       await page.setViewportSize({ width: w, height: h });
       await expect(strip(page).getByRole('button', { name: 'Cancel operation: Running SQL (SELECT)' })).toBeVisible();
       await expect(strip(page).getByRole('button', { name: 'Operation details' })).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+      const wide = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && !el.closest('.visually-hidden') && !el.closest('.view-tabs')).map((el) => `${el.tagName}.${String(el.className).slice(0, 40)}`).slice(0, 6));
+      expect([w, await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), wide]).toEqual([w, 0, []]);
       await axe(page, `narrow ${w}`);
     }
     await strip(page).getByRole('button', { name: 'Cancel operation: Running SQL (SELECT)' }).click();

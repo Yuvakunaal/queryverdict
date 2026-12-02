@@ -15,12 +15,120 @@
       ]
     ]
   },
+  "events.jsonl": {
+    "columns": [
+      "id",
+      "kind"
+    ],
+    "rows": [
+      [
+        "1",
+        "open"
+      ],
+      [
+        "2",
+        "close"
+      ]
+    ],
+    "types": [
+      "BIGINT",
+      "VARCHAR"
+    ]
+  },
   "header_only.csv": {
     "columns": [
       "a",
       "b"
     ],
     "rows": []
+  },
+  "numbers.ndjson": {
+    "columns": [
+      "k",
+      "neg",
+      "u",
+      "huge",
+      "dec",
+      "mixed",
+      "s"
+    ],
+    "lossy": {
+      "dec": "12345678901234567.89",
+      "huge": "18446744073709551616"
+    },
+    "rows": [
+      [
+        "9007199254740993",
+        "-9223372036854775808",
+        "18446744073709551615",
+        "1.8446744073709552e+19",
+        "0.1",
+        "1",
+        "caf\u00e9 \"q\" \\ \t"
+      ],
+      [
+        "1",
+        "5",
+        "0",
+        "1.0",
+        "1.2345678901234568e+16",
+        "\"x\"",
+        ""
+      ],
+      [
+        "2",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    ],
+    "types": [
+      "BIGINT",
+      [
+        "HUGEINT",
+        "BIGINT"
+      ],
+      "HUGEINT",
+      "DOUBLE",
+      "DOUBLE",
+      "JSON",
+      "VARCHAR"
+    ]
+  },
+  "numbers.tsv": {
+    "columns": [
+      "k",
+      "big",
+      "dec",
+      "flag",
+      "day"
+    ],
+    "rows": [
+      [
+        "9007199254740993",
+        "18446744073709551616",
+        "12345678901234567.89",
+        "true",
+        "2024-02-29"
+      ],
+      [
+        "-9223372036854775808",
+        "1",
+        "0.10",
+        "false",
+        "2024-03-01"
+      ]
+    ],
+    "types": [
+      "BIGINT",
+      "VARCHAR",
+      "VARCHAR",
+      "BOOLEAN",
+      "DATE"
+    ]
   },
   "people.csv": {
     "columns": [
@@ -56,6 +164,82 @@
       ]
     ]
   },
+  "people.json": {
+    "columns": [
+      "id",
+      "name",
+      "city",
+      "note",
+      "day",
+      "tags",
+      "addr"
+    ],
+    "nested": [
+      [
+        "2",
+        "a",
+        "75001",
+        "Rue \"A\""
+      ],
+      [
+        "0",
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        "00100",
+        null
+      ],
+      [
+        "1",
+        "c",
+        null,
+        null
+      ]
+    ],
+    "rows": [
+      [
+        "1",
+        "Ann",
+        "Paris, FR",
+        "She said \"hi\"",
+        "2024-02-29"
+      ],
+      [
+        "2",
+        "",
+        "Berlin",
+        null,
+        null
+      ],
+      [
+        "3",
+        null,
+        "",
+        "tab\there\nnew line \\ caf\u00e9",
+        "2024-03-01"
+      ],
+      [
+        "4",
+        "O'Neil",
+        "Rome",
+        null,
+        "2024-03-02"
+      ]
+    ],
+    "types": [
+      "BIGINT",
+      "VARCHAR",
+      "VARCHAR",
+      "VARCHAR",
+      "DATE",
+      "VARCHAR[]",
+      "STRUCT(zip VARCHAR, street VARCHAR)"
+    ]
+  },
   "people.parquet": {
     "columns": [
       "id",
@@ -88,6 +272,46 @@
       "VARCHAR",
       "DECIMAL(20,2)",
       "BIGINT"
+    ]
+  },
+  "people.tsv": {
+    "columns": [
+      "id",
+      "name",
+      "city",
+      "note"
+    ],
+    "rows": [
+      [
+        "1",
+        "Ann",
+        "Paris\tFR",
+        "She said \"hi\""
+      ],
+      [
+        "2",
+        "",
+        "Berlin",
+        null
+      ],
+      [
+        "3",
+        null,
+        "",
+        "plain"
+      ],
+      [
+        "4",
+        "O'Neil",
+        "Rome, IT",
+        "two\nlines"
+      ]
+    ],
+    "types": [
+      "BIGINT",
+      "VARCHAR",
+      "VARCHAR",
+      "VARCHAR"
     ]
   }
 }

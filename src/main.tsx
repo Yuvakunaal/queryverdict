@@ -8,6 +8,8 @@ import { browserDarkSchemeQuery, browserThemeStorage, createUiPrefsStore } from 
 import { createWorkspaceStore } from './stores/workspaceStore';
 import { createNavigation } from './stores/navigation';
 import { createDemoStore } from './stores/demoStore';
+import { connectStudio, createStudio } from './app/studio';
+import { browserStorage } from './stores/worksheetStore';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/explorer.css';
@@ -15,6 +17,8 @@ import './styles/workspace.css';
 import './styles/results.css';
 import './styles/verdict.css';
 import './styles/landing.css';
+import './styles/docs.css';
+import './styles/studio.css';
 
 // Singletons are created once per page, outside React, so StrictMode's double mount cannot
 // create duplicates (docs/ARCHITECTURE.md §6.2).
@@ -38,12 +42,17 @@ if (problems.length) {
   const workspace = createWorkspaceStore();
   const navigation = createNavigation(window);
   const demo = createDemoStore({ datasets: runtime.datasets, workspace, expectations: runtime.expectations, announcer: runtime.announcer });
+  // Studio (P-126): worksheets and history are kept in this browser; messages are session-only.
+  const storage = browserStorage();
+  const studio = createStudio(storage);
+  // Created before the engine is ready, so a reload can restore kept datasets and the demo.
+  connectStudio(runtime, workspace, studio, { demo, storage });
   // The engine starts with the page, on the landing view too, so Try the demo is ready sooner
   // (P-118; the first-load budget is measured in M15, AM-015).
   runtime.start();
   createRoot(root).render(
     <StrictMode>
-      <App prefs={prefs} runtime={runtime} workspace={workspace} navigation={navigation} demo={demo} />
+      <App prefs={prefs} runtime={runtime} workspace={workspace} navigation={navigation} demo={demo} studio={studio} />
     </StrictMode>,
   );
 }

@@ -1,7 +1,8 @@
 {
   "name": "queryverdict",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "license": "MIT",
   "description": "Browser-native SQL workspace that measures join evidence locally. Production application (see docs/ARCHITECTURE.md).",
   "type": "module",
   "engines": {
@@ -9,7 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "npm run typecheck && node scripts/vendor-extensions.mjs && vite build && node scripts/check-artifact.mjs dist",
+    "build": "npm run typecheck && node scripts/notices.mjs --release --quiet && node scripts/vendor-extensions.mjs && vite build && node scripts/check-artifact.mjs dist",
     "build:harness": "node scripts/vendor-extensions.mjs && vite build --config vite.harness.config.ts",
     "preview": "vite preview --port 4173 --strictPort",
     "preview:harness": "vite preview --config vite.harness.config.ts --port 4174 --strictPort",
@@ -20,9 +21,12 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "check:artifact": "node scripts/check-artifact.mjs dist",
-    "notices": "node scripts/notices.mjs"
+    "notices": "node scripts/notices.mjs",
+    "notices:write": "node scripts/notices.mjs --write --quiet",
+    "notices:fetch": "node scripts/fetch-upstream-notices.mjs"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",
     "@codemirror/lang-sql": "6.10.0",
     "@codemirror/language": "6.13.1",
@@ -30,6 +34,7 @@
     "@codemirror/view": "6.44.2",
     "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
     "@lezer/highlight": "1.2.5",
+    "lucide-react": "1.83.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

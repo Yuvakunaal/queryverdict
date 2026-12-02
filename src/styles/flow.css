@@ -1,0 +1,380 @@
+/* Query Flow (logical analysis graph; UI_SPECIFICATION §5; DESIGN_SYSTEM §3–§5). Tokens only, so
+   light and dark follow tokens.css. Status is always text plus an icon; colour only reinforces it.
+   Motion only under prefers-reduced-motion: no-preference. Class prefix: fl-. */
+
+.fl {
+  position: relative; /* contains screen-reader-only text */
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  height: 100%;
+  color: var(--text);
+}
+.fl p {
+  margin: 0;
+}
+
+/* ---------- Fixed label ---------- */
+.fl-label {
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  color: var(--text-muted);
+}
+.fl-canvas > .fl-label {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-3);
+  padding: 2px var(--space-2);
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  pointer-events: none;
+}
+
+/* ---------- Historical label ---------- */
+.fl-historical {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--control-border);
+  border-left-width: 4px;
+  border-radius: var(--radius-control);
+  background: var(--neutral-bg);
+  color: var(--neutral-text);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
+.fl-historical strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.fl-historical .btn {
+  margin-left: auto;
+}
+
+/* ---------- Canvas ---------- */
+.fl-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 22rem;
+  overflow: hidden;
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-panel);
+  background-color: var(--canvas);
+  background-image: radial-gradient(circle, var(--border) 1px, transparent 1.2px);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.fl-canvas[data-dragging] {
+  cursor: grabbing;
+}
+.fl-canvas:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+.fl-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fl-canvas:not([data-dragging]) .fl-world {
+    transition: transform 140ms ease-out;
+  }
+  .fl-node {
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+}
+
+/* ---------- Connectors ---------- */
+.fl-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.fl-edge {
+  fill: none;
+  stroke: var(--control-border);
+  stroke-width: 1.6;
+}
+.fl-edge[data-loss] {
+  stroke-dasharray: 6 4;
+}
+.fl-arrowhead {
+  fill: var(--control-border);
+}
+.fl-edge-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px var(--space-2);
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---------- Nodes ---------- */
+.fl-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  margin: 0;
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  user-select: text;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.fl-node:hover {
+  border-color: var(--control-border);
+}
+.fl-node[data-selected] {
+  border-color: var(--action);
+  box-shadow: 0 0 0 2px var(--action);
+}
+.fl-node:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: var(--focus-ring-offset);
+}
+.fl-node[data-kind='join'] {
+  background: var(--surface-raised);
+}
+.fl-kicker {
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.fl-title {
+  font-family: var(--font-mono);
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.fl-detail {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.fl-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: var(--rule) solid var(--border);
+}
+.fl-fact {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
+.fl-fact-label {
+  color: var(--text-muted);
+}
+.fl-fact-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ---------- Finding markers (text + icon; tone reinforces) ---------- */
+.fl-markers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+.fl-marker {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-1);
+  align-items: start;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--neutral-bg);
+  color: var(--neutral-text);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+}
+.fl-marker[data-tone='info'] {
+  background: var(--info-bg);
+  color: var(--info-text);
+}
+.fl-marker[data-tone='warning'] {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+.fl-marker[data-tone='violation'] {
+  background: var(--violation-bg);
+  color: var(--violation-text);
+}
+.fl-marker[data-tone='success'] {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+.fl-marker-icon {
+  grid-row: span 2;
+  margin-top: 1px;
+}
+.fl-marker-label {
+  font-weight: 600;
+}
+.fl-marker-title {
+  grid-column: 2;
+}
+
+/* ---------- Controls ---------- */
+.fl-controls {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  cursor: default;
+}
+.fl-ctl {
+  min-width: var(--control-height);
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+.fl-ctl:hover:not(:disabled) {
+  background: var(--surface-raised);
+}
+.fl-ctl:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.fl-ctl-text {
+  font-size: var(--text-label);
+}
+.fl-zoom {
+  min-width: 3rem;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Empty / unavailable ---------- */
+.fl-empty {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-8) var(--space-4);
+  border: var(--rule) dashed var(--border);
+  border-radius: var(--radius-panel);
+  background-color: var(--canvas);
+  background-image: radial-gradient(circle, var(--border) 1px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+.fl-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: 36rem;
+  padding: var(--space-4) var(--space-5);
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+}
+.fl-banner-status {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--neutral-bg);
+  color: var(--neutral-text);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  font-weight: 600;
+}
+.fl-banner-title {
+  font-size: var(--text-h2);
+  line-height: var(--leading-h2);
+  font-weight: 600;
+}
+.fl-banner-construct strong {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+.fl-banner-next {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--text-muted);
+}
+
+/* ---------- Accessible summary ---------- */
+.fl-summary {
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
+.fl-summary > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  width: max-content;
+}
+.fl-summary ol {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+@media (forced-colors: active) {
+  .fl-edge,
+  .fl-arrowhead {
+    stroke: CanvasText;
+  }
+  .fl-arrowhead {
+    fill: CanvasText;
+  }
+  .fl-node[data-selected] {
+    outline: 3px solid Highlight;
+  }
+}

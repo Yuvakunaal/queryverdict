@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
-import { SOURCE_URL } from '../../app/links';
+import { BarChart3, Download, FileCode2, ShieldCheck, TextCursorInput, Workflow, type LucideIcon } from 'lucide-react';
+import { APP_VERSION, SOURCE_URL } from '../../app/links';
 import type { ResolvedTheme } from '../../stores/uiPrefsStore';
 import { Button } from '../../ui/Button';
 import { Logo } from '../../ui/Logo';
@@ -46,7 +47,7 @@ export interface LandingProps {
   readonly onThemeChange: (theme: ResolvedTheme) => void;
 }
 
-function External({ href, children }: { href: string; children: string }) {
+export function External({ href, children }: { href: string; children: string }) {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer">
       {children}
@@ -58,7 +59,7 @@ function External({ href, children }: { href: string; children: string }) {
   );
 }
 
-function ThemeSwitch({ theme, onChange }: { theme: ResolvedTheme; onChange: (t: ResolvedTheme) => void }) {
+export function ThemeSwitch({ theme, onChange }: { theme: ResolvedTheme; onChange: (t: ResolvedTheme) => void }) {
   const next: ResolvedTheme = theme === 'dark' ? 'light' : 'dark';
   return (
     <button type="button" className="lp-theme" onClick={() => onChange(next)} aria-label={`Switch to ${next} theme`} title={`Switch to ${next} theme`}>
@@ -328,6 +329,16 @@ function useSectionSpy(ids: readonly string[]) {
 }
 const SPY_IDS = ['how-it-works', 'supported-sql', 'privacy'] as const;
 
+function Tool({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: string }) {
+  return (
+    <li>
+      <Icon className="lp-tool-icon" size={18} strokeWidth={1.5} aria-hidden="true" />
+      <h3>{title}</h3>
+      <p>{children}</p>
+    </li>
+  );
+}
+
 function Fact({ icon, title, children }: { icon: ReactNode; title: string; children: string }) {
   return (
     <li>
@@ -383,6 +394,7 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
               <li><a href="#how-it-works">How it works</a></li>
               <li><a href="#supported-sql">Supported SQL</a></li>
               <li><a href="#privacy">Privacy</a></li>
+              <li><a href="#/docs">Docs</a></li>
               <li><External href={SOURCE_URL}>GitHub</External></li>
             </ul>
           </nav>
@@ -447,7 +459,7 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
               <li>
                 <span className="lp-step-n mono" aria-hidden="true">01</span>
                 <h3>Bring two tables</h3>
-                <p>Import CSV or Parquet files as session tables in your browser, or load the demo.</p>
+                <p>Import CSV, TSV, JSON, NDJSON or Parquet files as session tables in your browser, or load the demo.</p>
               </li>
               <li>
                 <span className="lp-step-n mono" aria-hidden="true">02</span>
@@ -463,12 +475,41 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
           </div>
         </section>
 
+        <section id="workspace-tools" className="lp-section" aria-labelledby="tools-title">
+          <div className="lp-wrap">
+            <div className="lp-tools-head">
+              <h2 id="tools-title" className="lp-h2">A SQL workspace around the check</h2>
+              <p className="lp-sub">Write, explore and share the query in the same tab. Imports CSV, TSV, JSON, NDJSON and Parquet.</p>
+            </div>
+            <ul className="lp-tools">
+              <Tool icon={FileCode2} title="Worksheets">
+                SQL tabs whose drafts come back after a reload. Run SQL executes the statement at the cursor, or the selection.
+              </Tool>
+              <Tool icon={TextCursorInput} title="Suggestions">
+                Table and column names from the files you imported, with column types, including after a table alias.
+              </Tool>
+              <Tool icon={BarChart3} title="Profiler">
+                Nulls, distinct values, minimum, maximum, common values and a histogram for each column, computed when you choose Profile.
+              </Tool>
+              <Tool icon={ShieldCheck} title="Data quality rules">
+                Declare a column unique, not null, non-negative or within a range, and check it against the data.
+              </Tool>
+              <Tool icon={Workflow} title="Query Flow">
+                The analysed join as a diagram: both inputs, the join and the output, with the counts Verdict measured.
+              </Tool>
+              <Tool icon={Download} title="Charts and exports">
+                Bar and line charts of a result. Results as CSV or JSON, the Verdict report as Markdown or JSON.
+              </Tool>
+            </ul>
+          </div>
+        </section>
+
         <section id="supported-sql" className="lp-section" aria-labelledby="supported-title">
           <div className="lp-wrap lp-split lp-split-top">
             <div className="lp-split-copy">
               <h2 id="supported-title" className="lp-h2">Supported SQL</h2>
               <p className="lp-sub">
-                Run SQL runs DuckDB SQL, compiled to WebAssembly, in this tab, on the CSV and Parquet files you import and the tables you create. It runs inside the engine's lockdown: statements that change engine settings or reach the network or files you did not import are refused. Results are shown up to configured limits, and the result view says when it shows only part of one.
+                Run SQL runs DuckDB SQL, compiled to WebAssembly, in this tab, on the CSV, TSV, JSON, NDJSON and Parquet files you import and the tables you create. It runs inside the engine's lockdown: statements that change engine settings or reach the network or files you did not import are refused. Results are shown up to configured limits, and the result view says when it shows only part of one.
               </p>
               <p className="lp-sub">For a query with the shape on the right, Analyze measures one join and reports exact, validated counts.</p>
             </div>
@@ -503,11 +544,11 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
               <Fact icon={<path d="M5.5 9V6.5a4.5 4.5 0 0 1 9 0V9M4 9h12v8H4zM10 12v2" />} title="Locked-down engine">
                 Before the engine accepts SQL, its external access is turned off, its file reads are limited to the files you import, and these settings are locked and checked. The page loads its code and the engine only from the site that served it.
               </Fact>
-              <Fact icon={<path d="M4 6h12M8 6V4h4v2M5.5 6l1 11h7l1-11" />} title="Your data is not saved">
-                No cookies. Your tables, SQL and results are never written to browser storage, and reloading or closing the tab clears the workspace. The only thing kept in this browser is your light or dark theme choice.
+              <Fact icon={<path d="M4 6h12M8 6V4h4v2M5.5 6l1 11h7l1-11" />} title="You decide what is kept">
+                No cookies, nothing uploaded. Results and reports are never stored. Kept in this browser: your theme, your worksheets’ SQL and a query history (both can be turned off in Settings) and, only if you turn it on, copies of the files you import, in the browser’s private storage.
               </Fact>
               <Fact icon={<path d="M2.5 10s3-5.5 7.5-5.5 7.5 5.5 7.5 5.5-3 5.5-7.5 5.5S2.5 10 2.5 10zM3 17 17 3" />} title="No tracking">
-                No analytics or tracking scripts. A summary or diagnostic SQL is copied only when you choose Copy, after a preview.
+                No analytics or tracking scripts. Copying and downloading (results, reports, SQL) happen only when you choose them.
               </Fact>
             </ul>
           </div>
@@ -534,10 +575,13 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
             <Logo size={16} />
             QueryVerdict
           </a>
-          <p className="lp-footer-meta">Pre-release · Source available on GitHub</p>
+          <p className="lp-footer-meta">Version {APP_VERSION} · Open source under the MIT licence</p>
           <ul className="lp-footer-links">
+            <li><a href="#/docs">Documentation</a></li>
             <li><a href="#supported-sql">Supported SQL</a></li>
             <li><a href="#privacy">Privacy</a></li>
+            <li><a href="LICENSE.txt">Licence</a></li>
+            <li><a href="THIRD_PARTY_NOTICES.txt">Third-party notices</a></li>
             <li><External href={SOURCE_URL}>GitHub</External></li>
           </ul>
         </div>

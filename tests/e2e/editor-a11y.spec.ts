@@ -42,7 +42,8 @@ test.describe('editor and workspace accessibility (production build)', () => {
 
   test('keyboard: Tab enters the editor, Tab and Shift+Tab leave it without inserting text (no trap)', async ({ page, browserName }) => {
     await ready(page);
-    await page.getByRole('button', { name: 'Run SQL' }).focus();
+    // Studio (P-126): Wrap lines is the last control of the toolbar, right before the editor.
+    await page.getByRole('button', { name: 'Wrap lines' }).focus();
     await page.keyboard.press(tabKey(browserName));
     await expect(editor(page)).toBeFocused();
     await page.keyboard.type('SELECT 1');
@@ -52,7 +53,7 @@ test.describe('editor and workspace accessibility (production build)', () => {
     await page.keyboard.press(tabKey(browserName, true));
     await expect(editor(page)).toBeFocused();
     await page.keyboard.press(tabKey(browserName, true));
-    await expect(page.getByRole('button', { name: 'Run SQL' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Wrap lines' })).toBeFocused();
     await expect(page.locator('.cm-content')).toHaveText('SELECT 1'); // Tab inserted nothing
   });
 
@@ -60,31 +61,56 @@ test.describe('editor and workspace accessibility (production build)', () => {
     await ready(page);
     const order: string[] = [];
     await page.keyboard.press(tabKey(browserName)); // skip link
-    for (let i = 0; i < 14; i++) {
+    const expected = [
+      'QueryVerdict', // M13: the wordmark links back to the landing page
+      'Commands', // Studio (P-126): header actions
+      'New worksheet',
+      'Shortcuts',
+      'Switch to dark theme',
+      'Settings',
+      'Explorer', // the activity bar
+      'Worksheets',
+      'Profiler',
+      'Verdict',
+      'Query Flow',
+      'Data quality rules',
+      'History',
+      'Documentation', // P-135: the in-site docs
+      '+ Import', // the sidebar
+      'separator', // Datasets divider (named by the Datasets heading)
+      'worksheet_1.sql', // the worksheet tabs
+      'Close worksheet_1.sql',
+      'New',
+      'Run SQL', // the toolbar
+      'Analyze',
+      'Format SQL',
+      'Save worksheet',
+      'Clear editor',
+      'More query actions',
+      'Wrap lines',
+      'SQL editor, worksheet_1.sql',
+      'separator', // Query divider
+      'tab', // Results (the selected output tab is the only tab stop)
+      'Export',
+      'tabpanel', // the Results panel itself (APG Tabs)
+      'Import files', // the getting-started action inside the Results view
+      'Load demo', // M13: the demo beside it
+    ];
+    for (let i = 0; i < expected.length; i++) {
       await page.keyboard.press(tabKey(browserName));
       order.push(
         await page.evaluate(() => {
           const a = document.activeElement as HTMLElement;
-          return a.getAttribute('aria-label') ?? a.getAttribute('role') ?? a.textContent?.trim() ?? a.tagName;
+          const visibleText = () => {
+            const c = a.cloneNode(true) as HTMLElement;
+            c.querySelectorAll('[aria-hidden="true"]').forEach((x) => x.remove());
+            return c.textContent?.trim();
+          };
+          return a.getAttribute('aria-label') ?? a.getAttribute('role') ?? visibleText() ?? a.tagName;
         }),
       );
     }
-    expect(order).toEqual([
-      'QueryVerdict', // M13: the wordmark links back to the landing page
-      'Shortcuts',
-      'Settings',
-      '+ Import',
-      'separator', // Datasets divider (named by the Datasets heading)
-      'Wrap lines',
-      'Analyze',
-      'Run SQL',
-      'SQL editor',
-      'separator', // Query divider
-      'tab', // Results (the selected output tab is the only tab stop)
-      'tabpanel', // the Results panel itself (APG Tabs)
-      'Import CSV or Parquet', // the getting-started action inside the Results view
-      'Load demo', // M13: the demo beside it
-    ]);
+    expect(order).toEqual(expected);
   });
 
   test('shortcut reference: platform keys, only supported shortcuts, Escape closes, focus returns', async ({ page }) => {
@@ -96,7 +122,7 @@ test.describe('editor and workspace accessibility (production build)', () => {
     const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
     await expect(dialog).toBeVisible();
     const rows = dialog.getByRole('rowheader');
-    await expect(rows).toHaveText(['Run SQL', 'Analyze', 'Leave the editor', 'Undo', 'Redo', 'Resize panels', 'Smallest or largest panel', 'Switch tabs', 'Close dialog']);
+    await expect(rows).toHaveText(['Run SQL', 'Analyze', 'Leave the editor', 'Undo', 'Redo', 'Resize panels', 'Smallest or largest panel', 'Switch tabs', 'Close dialog', 'Command palette', 'Save worksheet', 'Show or hide the sidebar', 'Show or hide the inspector', 'Rename worksheet', 'Move between Query Flow nodes']);
     await expect(dialog.getByRole('row', { name: /^Run SQL/ })).toContainText(apple ? '⌘Return' : 'CtrlEnter');
     await expect(dialog.getByRole('row', { name: /^Redo/ })).toContainText(apple ? '⌘ShiftZ' : 'CtrlY');
     await axe(page, 'shortcuts dialog');
