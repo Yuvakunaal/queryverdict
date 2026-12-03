@@ -11,7 +11,7 @@ describe('labels', () => {
     const states: DatasetState[] = ['ready', 'importing', 'needs-reimport', 'missing', 'changed', 'failed'];
     expect(states.map((s) => STATE[s].label)).toEqual(['Ready', 'Importing', 'Needs re-import', 'Removed by SQL', 'Changed', 'Failed']);
     for (const s of states) expect(STATE[s].description.length).toBeGreaterThan(10);
-    expect(ORIGIN).toEqual({ imported: 'Imported', sql: 'Created by SQL', demo: 'Demo' });
+    expect(ORIGIN).toEqual({ imported: 'Imported', sql: 'Created by SQL', demo: 'Demo', case: 'Shared case' });
     expect(states.filter((s) => isPresent({ state: s }))).toEqual(['ready', 'changed']);
   });
 });

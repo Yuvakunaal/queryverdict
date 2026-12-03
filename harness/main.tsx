@@ -9,6 +9,8 @@ import { createWorkspaceStore } from '../src/stores/workspaceStore';
 import { createNavigation, fixedNavigation } from '../src/stores/navigation';
 import { createDemoStore } from '../src/stores/demoStore';
 import { connectStudio, createStudio } from '../src/app/studio';
+import { createSettingsStore } from '../src/stores/settingsStore';
+import { connectSettings, startupOptions } from '../src/app/connectSettings';
 import { EditorFixture } from './editor';
 import { engineHarness, faults, FaultyDriver } from './engine';
 import './datasets';
@@ -23,6 +25,8 @@ import '../src/styles/verdict.css';
 import '../src/styles/landing.css';
 import '../src/styles/docs.css';
 import '../src/styles/studio.css';
+import '../src/styles/settings.css';
+import '../src/styles/cases.css';
 
 /** Module-level fault switch, flipped by the fixture buttons (test-only). */
 const fault = { broken: false };
@@ -58,9 +62,12 @@ if (root && view === 'app-faulty') {
   const demo = createDemoStore({ datasets: runtime.datasets, workspace, expectations: runtime.expectations, announcer: runtime.announcer });
   const studio = createStudio(null);
   connectStudio(runtime, workspace, studio);
+  // Settings without storage: the harness starts from the defaults.
+  const settings = createSettingsStore(null);
+  connectSettings(settings, { runtime, workspace, ui: studio.ui });
   createRoot(root).render(
     <StrictMode>
-      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={workspace} navigation={fixedNavigation('workspace')} demo={demo} studio={studio} />
+      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={workspace} navigation={fixedNavigation('workspace')} demo={demo} studio={studio} settings={settings} />
     </StrictMode>,
   );
 } else if (root && view === 'app') {
@@ -85,7 +92,10 @@ if (root && view === 'app-faulty') {
   };
   const runtime = engineHarness.createEngineRuntime(profile, new FaultyDriver());
   runtime.start();
-  const workspace = createWorkspaceStore();
+  // Settings: no browser storage in the harness (defaults) unless `&storage=1`, like the Studio.
+  const settings = createSettingsStore(params.get('storage') === '1' ? window.localStorage : null);
+  const startup = startupOptions(settings.getSnapshot());
+  const workspace = createWorkspaceStore(startup.workspace);
   const demo = createDemoStore({ datasets: runtime.datasets, workspace, expectations: runtime.expectations, announcer: runtime.announcer });
   // `&landing=1`: the page follows the URL hash like production (landing first); otherwise the
   // workspace only, as before M13.
@@ -94,12 +104,14 @@ if (root && view === 'app-faulty') {
   (window as unknown as { __qvWorkspace: typeof workspace }).__qvWorkspace = workspace;
   (window as unknown as { __qvDemo: typeof demo }).__qvDemo = demo;
   // Studio: no browser storage in the harness (tests start clean); `&storage=1` opts in.
-  const studio = createStudio(params.get('storage') === '1' ? window.localStorage : null);
+  const studio = createStudio(params.get('storage') === '1' ? window.localStorage : null, startup.ui);
   connectStudio(runtime, workspace, studio);
+  connectSettings(settings, { runtime, workspace, ui: studio.ui });
   (window as unknown as { __qvStudio: typeof studio }).__qvStudio = studio;
+  (window as unknown as { __qvSettings: typeof settings }).__qvSettings = settings;
   createRoot(root).render(
     <StrictMode>
-      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={workspace} navigation={navigation} demo={demo} studio={studio} />
+      <App prefs={createUiPrefsStore(browserDarkSchemeQuery())} runtime={runtime} workspace={workspace} navigation={navigation} demo={demo} studio={studio} settings={settings} />
     </StrictMode>,
   );
 } else if (root && view === 'editor') {

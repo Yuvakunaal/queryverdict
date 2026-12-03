@@ -717,6 +717,70 @@
   box-shadow: inset 0 0 0 1px var(--violation-text);
 }
 
+/* Import dialog sections (v1.1.0): "Choose files" and "Or paste data", each with its own action. */
+.import-folder {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--border);
+  background: var(--surface-raised);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  color: var(--text-muted);
+  font-size: var(--text-label);
+  overflow-wrap: anywhere;
+}
+.import-folder b {
+  color: var(--text);
+  font-weight: 600;
+}
+.import-section + .import-section {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: var(--rule) solid var(--border);
+}
+.import-section-title {
+  margin-bottom: var(--space-3);
+}
+.import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+.import-actions .footer-note {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.import-paste .field-inline {
+  margin-top: var(--space-3);
+}
+.text-input.paste-text {
+  display: block;
+  min-height: 9rem;
+  max-height: 50vh;
+  padding: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  line-height: 1.5;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+}
+.text-input.paste-text::placeholder {
+  color: var(--text-muted);
+}
+.import-section .text-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.paste-detected {
+  overflow-wrap: anywhere;
+}
+.paste-detected-label {
+  color: var(--text);
+  font-weight: 600;
+}
+
 /* Narrow screens and high zoom: the datasets drawer (layout in workspace.css). */
 @media (max-width: 899px) {
   .sidebar {

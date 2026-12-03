@@ -114,6 +114,11 @@ export class FakeInstance implements EngineInstance {
     return Promise.resolve();
   }
 
+  readFile(name: string): Promise<Uint8Array> {
+    this.calls.push(`READ FILE ${name}`);
+    return Promise.resolve(new Uint8Array());
+  }
+
   terminate(): void {
     this.terminated = true;
     for (const p of this.pending.splice(0)) void p; // a terminated worker never answers

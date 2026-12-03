@@ -4,6 +4,8 @@ import type { QueryState } from '../../stores/queryStore';
 import type { ReportView } from '../../stores/reportStore';
 import { answerFor } from '../verdict/answer';
 import { bytesText, elapsedText, truncationNotes } from '../results/ResultsPanel';
+import { useSettings } from '../settings/context';
+import { effectiveResultRows } from '../../stores/settingsStore';
 
 const n = (v: number) => v.toLocaleString('en-US');
 
@@ -12,6 +14,8 @@ const n = (v: number) => v.toLocaleString('en-US');
  * only. Memory and CPU are not reported by the engine, so none are shown (UI_SPECIFICATION §6).
  */
 export function ExecutionDetails({ state, engine, report, profile }: { state: QueryState; engine: EngineSnapshot; report: ReportView; profile: ReleaseProfile }) {
+  // The row limit Run SQL uses now (Settings → Results, never more than the profile's).
+  const rowLimit = effectiveResultRows(useSettings().resultRows, profile.results.maxRows);
   if (state.status === 'idle') return <p className="st-empty">No query has run in this session. Run SQL to see its execution details here.</p>;
   const rows: [string, string][] = [
     ['State', state.status === 'done' ? (state.run.statement === 'select' ? 'SQL executed' : 'Statement executed') : state.status === 'error' ? `Error (${state.phase})` : state.status[0]?.toUpperCase() + state.status.slice(1)],
@@ -37,7 +41,7 @@ export function ExecutionDetails({ state, engine, report, profile }: { state: Qu
   if (state.status === 'refused' || state.status === 'cancelled' || state.status === 'stale') rows.push(['Message', state.message]);
   const rep = report.report;
   rows.push(['Verdict', rep ? answerFor(rep, report.current, report.historicalReason).headline : 'Not analyzed. Use Analyze for join evidence.']);
-  rows.push(['Result limits', `${n(profile.results.maxRows)} rows · ${n(profile.results.maxColumns)} columns · ${n(profile.results.maxCellChars)} characters per cell · ${bytesText(profile.results.maxArrowBytes)} of result data`]);
+  rows.push(['Result limits', `${n(rowLimit)} rows · ${n(profile.results.maxColumns)} columns · ${n(profile.results.maxCellChars)} characters per cell · ${bytesText(profile.results.maxArrowBytes)} of result data`]);
   rows.push(['Physical plan', 'Not shown. Run EXPLAIN in a worksheet to see DuckDB’s plan.']);
   rows.push(['Memory and CPU', 'Not reported by the engine, so none are shown.']);
   const sql = 'sql' in state ? state.sql : '';

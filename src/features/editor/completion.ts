@@ -1,6 +1,8 @@
 // Editor suggestions (Studio, P-131): table names of the session, the columns of tables (also after
 // an alias such as `o.`), and DuckDB SQL keywords. Built from the catalog-reconciled dataset
-// registry, so only tables that exist are suggested. Pure: no engine calls, nothing runs.
+// registry, so only tables that exist are suggested. Pure: no engine calls, nothing runs. Keywords
+// are suggested in upper case by default, or lower case (Settings → Editor → Keyword case); with
+// suggestions turned off (Settings → Editor) no completion is installed at all.
 import { autocompletion, type Completion, type CompletionContext, type CompletionSource } from '@codemirror/autocomplete';
 import { keywordCompletionSource, schemaCompletionSource, type SQLNamespace } from '@codemirror/lang-sql';
 import { ViewPlugin } from '@codemirror/view';
@@ -64,13 +66,27 @@ const wheelList = ViewPlugin.define((view) => {
   return { destroy: () => view.dom.removeEventListener('wheel', onWheel) };
 });
 
-export function sqlCompletion(tables: readonly SchemaTable[]) {
-  const schema = schemaCompletionSource({ dialect: DuckDBDialect, schema: namespaceOf(tables), upperCaseKeywords: true });
-  const keywords = keywordCompletionSource(DuckDBDialect, true);
+export interface CompletionOptions {
+  /** Suggest while typing (default on). Off installs no completion. */
+  readonly enabled?: boolean;
+  /** Case of suggested keywords (default upper). */
+  readonly keywordCase?: 'upper' | 'lower';
+}
+
+/** The suggestion sources: tables and columns, then keywords (not after `name.`). */
+export function completionSources(tables: readonly SchemaTable[], options: Pick<CompletionOptions, 'keywordCase'> = {}): CompletionSource[] {
+  const upper = options.keywordCase !== 'lower';
+  const schema = schemaCompletionSource({ dialect: DuckDBDialect, schema: namespaceOf(tables), upperCaseKeywords: upper });
+  const keywords = keywordCompletionSource(DuckDBDialect, upper);
   const keywordsUnlessMember: CompletionSource = (context) => (afterDot(context) ? null : keywords(context));
+  return [schema, keywordsUnlessMember];
+}
+
+export function sqlCompletion(tables: readonly SchemaTable[], options: CompletionOptions = {}) {
+  if (options.enabled === false) return [];
   return [
     autocompletion({
-      override: [schema, keywordsUnlessMember],
+      override: completionSources(tables, options),
       activateOnTyping: true,
       maxRenderedOptions: 60,
       icons: true,

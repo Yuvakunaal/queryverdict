@@ -31,6 +31,8 @@ export interface QualityStoreOptions {
   readonly profile: ReleaseProfile;
   /** The dataset list at the moment of evaluation (for example the registry's getSnapshot). */
   readonly datasets: () => readonly DatasetEntry[];
+  /** The active folder (P-136): new rules record it, and a rule of another folder is not checked. */
+  readonly folder?: () => { readonly active: string; label(name: string): string };
   /** Initial rules (for example a later import); invalid ones are dropped. */
   readonly initial?: readonly QualityRuleInput[];
 }
@@ -64,7 +66,7 @@ function normalise(input: QualityRuleInput): QualityRuleInput {
   const name = input.name.trim();
   const range = input.kind === 'range';
   const base = { dataset: input.dataset, column: input.column, kind: input.kind, ...(range && input.min !== undefined ? { min: input.min } : {}), ...(range && input.max !== undefined ? { max: input.max } : {}) };
-  return { ...base, name: name || defaultRuleName(base), enabled: input.enabled };
+  return { ...base, name: name || defaultRuleName(base), enabled: input.enabled, ...(input.folder ? { folder: input.folder } : {}) };
 }
 
 export function createQualityStore(options: QualityStoreOptions): QualityStore {
@@ -111,7 +113,7 @@ export function createQualityStore(options: QualityStoreOptions): QualityStore {
       pump();
       return;
     }
-    const ev = evaluateRule(session, rule, options.datasets(), profile);
+    const ev = evaluateRule(session, rule, options.datasets(), profile, options.folder?.());
     active = ev;
     patch({ pending: rest, running: id });
     void ev.result.then((r) => {
@@ -126,7 +128,9 @@ export function createQualityStore(options: QualityStoreOptions): QualityStore {
 
   /** Saves under `id`, or under a new id when `id` is null; nothing changes if the rule is invalid. */
   const save = (existing: string | null, input: QualityRuleInput): RuleSaveResult => {
-    const value = normalise(input);
+    // Editing keeps the rule's folder; a new rule takes the active folder (P-136).
+    const previous = existing ? store.getSnapshot().rules.find((r) => r.id === existing) : undefined;
+    const value = normalise(previous?.folder && !input.folder ? { ...input, folder: previous.folder } : input);
     const errors = validateRule(value, datasetContext(options.datasets(), value.dataset));
     if (hasErrors(errors)) return { ok: false, errors };
     const id = existing ?? newId();
@@ -158,7 +162,7 @@ export function createQualityStore(options: QualityStoreOptions): QualityStore {
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
     add(input) {
-      return save(null, input);
+      return save(null, input.folder || !options.folder ? input : { ...input, folder: options.folder().active });
     },
     update(id, input) {
       if (!store.getSnapshot().rules.some((r) => r.id === id)) return { ok: false, errors: { name: 'This rule no longer exists.' } };

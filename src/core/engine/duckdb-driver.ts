@@ -137,6 +137,10 @@ class DuckDBInstance implements EngineInstance {
     await this.db.dropFile(name);
   }
 
+  readFile(name: string): Promise<Uint8Array> {
+    return this.db.copyFileToBuffer(name);
+  }
+
   terminate(): void {
     this.worker.terminate();
   }

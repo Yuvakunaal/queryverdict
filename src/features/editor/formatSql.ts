@@ -1,7 +1,8 @@
 // Format SQL (Studio toolbar): a conservative layout pass, not a parser. It never changes the text
 // of string literals, quoted identifiers or comments, and only re-cases words from a fixed keyword
-// list (DuckDB keywords are case-insensitive, so this cannot change what the query means). Clauses
-// start on their own line; AND/OR conditions are indented; statements are separated by a blank line.
+// list (DuckDB keywords are case-insensitive, so this cannot change what the query means), in upper
+// case by default or lower case (Settings → Editor → Keyword case). Clauses start on their own
+// line; AND/OR conditions are indented; statements are separated by a blank line.
 
 type Token = { readonly kind: 'string' | 'ident' | 'comment' | 'word' | 'space' | 'other'; readonly text: string };
 
@@ -52,8 +53,17 @@ export function tokenize(sql: string): Token[] {
   return out;
 }
 
-/** The SQL with keywords upper-cased, clauses on new lines and conditions indented. */
-export function formatSql(sql: string): string {
+export interface FormatOptions {
+  /** Case for keywords and clauses (default upper). */
+  readonly keywordCase?: 'upper' | 'lower';
+}
+
+/** The SQL with keywords re-cased (upper by default), clauses on new lines and conditions indented. */
+export function formatSql(sql: string, options: FormatOptions = {}): string {
+  const lowerCase = options.keywordCase === 'lower';
+  const kw = (text: string) => (lowerCase ? text.toLowerCase() : text.toUpperCase());
+  // A JOIN clause on the line, as this pass wrote it (in the chosen case).
+  const joinLine = lowerCase ? /join\b/ : /JOIN\b/;
   const tokens = tokenize(sql);
   const parts: string[] = [];
   let depth = 0;
@@ -98,7 +108,7 @@ export function formatSql(sql: string): string {
         const clause = CLAUSES.find((c) => c.every((w, j) => ahead[j] === w));
         if (clause) {
           pushLine();
-          line = clause.join(' ').toUpperCase();
+          line = kw(clause.join(' '));
           // Skip the clause's remaining words (and the spaces between them).
           let skipped = 1;
           while (skipped < clause.length) {
@@ -109,16 +119,16 @@ export function formatSql(sql: string): string {
         }
         if ((lower === 'and' || lower === 'or') && line.trim() !== '') {
           pushLine();
-          line = `  ${lower.toUpperCase()}`;
+          line = `  ${kw(lower)}`;
           continue;
         }
-        if (lower === 'on' && line.trim() !== '' && /JOIN\b/.test(line)) {
+        if (lower === 'on' && line.trim() !== '' && joinLine.test(line)) {
           pushLine();
-          line = '  ON';
+          line = `  ${kw('on')}`;
           continue;
         }
       }
-      line += KEYWORDS.has(lower) ? t.text.toUpperCase() : t.text;
+      line += KEYWORDS.has(lower) ? kw(t.text) : t.text;
       continue;
     }
     line += t.text; // strings and quoted identifiers, unchanged

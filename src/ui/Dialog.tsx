@@ -14,6 +14,8 @@ export interface DialogProps {
   returnFocus: RefObject<HTMLElement | null>;
   /** Wider layout for content such as file lists. */
   wide?: boolean;
+  /** Extra-large layout (CaseLink share dialog and similar two-column dialogs). */
+  size?: 'xl';
   /** Open with focus on the title, so long content is read (and shown) from the top. */
   focusTitle?: boolean;
   children: ReactNode;
@@ -32,7 +34,7 @@ export const DialogSuspendContext = createContext(false);
  * the title, focus containment and Escape from the platform, explicit initial focus, and focus
  * returned to `returnFocus` on every kind of dismissal (button, Escape, pointer).
  */
-export function Dialog({ open, title, onClose, initialFocus, returnFocus, wide, focusTitle, children }: DialogProps) {
+export function Dialog({ open, title, onClose, initialFocus, returnFocus, wide, size, focusTitle, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -109,7 +111,7 @@ export function Dialog({ open, title, onClose, initialFocus, returnFocus, wide, 
   }, [onClose, returnFocus]);
 
   return (
-    <dialog ref={ref} className="dialog" data-size={wide ? 'wide' : undefined} aria-labelledby={titleId}>
+    <dialog ref={ref} className="dialog" data-size={size ?? (wide ? 'wide' : undefined)} aria-labelledby={titleId}>
       <div className="dialog-body">
         <h2 id={titleId} ref={titleRef} className="dialog-title" {...(focusTitle ? { tabIndex: -1 } : {})}>
           {title}

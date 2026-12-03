@@ -36,8 +36,12 @@ import { buildCommands } from '../features/studio/commands';
 import { useStudioViews } from '../features/studio/useStudioViews';
 import { formatBytes } from '../features/explorer/model';
 import { elapsedText } from '../features/results/ResultsPanel';
+import { SettingsContext } from '../features/settings/context';
+import { useCaseLink } from '../features/cases/useCaseLink';
+import { CASE_TITLE_ID } from '../features/cases/CaseViewer';
+import { createSettingsStore, effectiveResultRows, type SettingsStore } from '../stores/settingsStore';
 
-const TITLES = { landing: 'QueryVerdict · Your query passed. Did your data?', workspace: 'SQL workspace · QueryVerdict', docs: 'Documentation · QueryVerdict' } as const;
+const TITLES = { landing: 'QueryVerdict · Your query passed. Did your data?', workspace: 'SQL workspace · QueryVerdict', docs: 'Documentation · QueryVerdict', case: 'Shared case · QueryVerdict' } as const;
 
 export interface AppProps {
   readonly prefs: UiPrefsStore;
@@ -49,6 +53,8 @@ export interface AppProps {
   readonly demo: DemoStore;
   /** Worksheets, history, messages and the Studio's view state (P-126). */
   readonly studio: Studio;
+  /** Editor, results, export and behaviour settings (v1.1); the defaults when not given. */
+  readonly settings?: SettingsStore;
 }
 
 /**
@@ -59,7 +65,16 @@ export interface AppProps {
  * and forth keeps the editor (and its undo history), selections and dialogs' state; the engine
  * session, datasets, results and reports live outside React in any case.
  */
-export function App({ prefs, runtime, workspace, navigation, demo, studio }: AppProps) {
+export function App({ prefs, runtime, workspace, navigation, demo, studio, settings: given }: AppProps) {
+  const [ownSettings] = useState(() => given ?? createSettingsStore(null));
+  const settings = given ?? ownSettings;
+  const { resultRows } = useSyncExternalStore(settings.subscribe, settings.getSnapshot);
+  // The row limit Run SQL uses now (Settings → Results), shown wherever the limit is stated.
+  const rowLimit = effectiveResultRows(resultRows, runtime.profile.results.maxRows);
+  const shownProfile = useMemo(
+    () => (rowLimit === runtime.profile.results.maxRows ? runtime.profile : { ...runtime.profile, results: { ...runtime.profile.results, maxRows: rowLimit } }),
+    [rowLimit, runtime.profile],
+  );
   const ui = useSyncExternalStore(studio.ui.subscribe, studio.ui.getSnapshot);
   const wsState = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot);
   const views = useStudioViews(runtime, workspace, studio);
@@ -87,6 +102,7 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio }: App
   // One cancellation path for every operation: the session's own (same as the handle's cancel).
   const cancelOperation = useCallback((id: OperationId) => void runtime.session.cancel(id), [runtime.session]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const caseLink = useCaseLink(runtime, studio, workspace, navigation, view);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const shortcutsButton = useRef<HTMLButtonElement>(null);
@@ -108,7 +124,7 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio }: App
     window.scrollTo(0, 0);
     const a = document.activeElement;
     const kept = a instanceof HTMLElement && a !== document.body && a.isConnected && a.getClientRects().length > 0;
-    if (!kept) document.getElementById(view === 'workspace' ? 'workspace' : view === 'docs' ? DOCS_TITLE_ID : LANDING_TITLE_ID)?.focus();
+    if (!kept) document.getElementById(view === 'workspace' ? 'workspace' : view === 'docs' ? DOCS_TITLE_ID : view === 'case' ? CASE_TITLE_ID : LANDING_TITLE_ID)?.focus();
   }, [view]);
 
   // Demo (M13): one action loads the tables and then the example query and expectation. When the
@@ -228,9 +244,11 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio }: App
 
   return (
     <>
+    {caseLink.viewer}
     {view === 'docs' ? <DocsPage theme={resolvedTheme} onThemeChange={prefs.setTheme} onOpenWorkspace={() => navigation.go('workspace')} /> : null}
     {view === 'landing' ? <Landing onTryDemo={requestDemo} onOpenWorkspace={() => navigation.go('workspace')} demoLoading={demoLoading} theme={resolvedTheme} onThemeChange={prefs.setTheme} /> : null}
     {entered ? (
+    <SettingsContext.Provider value={settings}>
     <DialogSuspendContext.Provider value={view !== 'workspace'}>
     <div className="app" hidden={view !== 'workspace'}>
       <a
@@ -261,9 +279,10 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio }: App
           {illustrative ? <Badge>Illustrative data</Badge> : null}
         </div>
         <div className="header-actions">
+          {caseLink.headerActions}
           <button ref={paletteButton} type="button" className="st-commands" onClick={() => studio.ui.setPalette(true)} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
             <CommandIcon size={14} aria-hidden="true" />
-            Commands
+            <span className="st-share-label">Commands</span>
             <kbd aria-hidden="true">{platform === 'apple' ? '⌘ K' : 'Ctrl K'}</kbd>
           </button>
           <span className="st-local" title="Files are read in this tab and never uploaded">
@@ -290,12 +309,13 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio }: App
       </header>
       <RecoveryNotice view={recovery} engine={engine.state} entries={entries} registry={runtime.datasets.registry} recovery={runtime.recovery} announcer={runtime.announcer} onRetry={() => runtime.start()} />
       <DemoNotice state={demoState} demo={demo} onLoadAgain={requestDemo} />
+      {caseLink.banner}
       <div className="st-body">
         <ActivityBar isActive={isActivityActive} onActivity={onActivity} />
         <main id="workspace" tabIndex={-1} className="app-main">
           <ErrorBoundary label="Workspace content">
             <h1 className="visually-hidden">SQL workspace</h1>
-            <Workspace runtime={runtime} workspace={workspace} focusEditorRef={focusEditor} demo={demo} onLoadDemo={requestDemo} studio={studio} views={views.views} />
+            <Workspace runtime={runtime} workspace={workspace} focusEditorRef={focusEditor} demo={demo} onLoadDemo={requestDemo} studio={studio} views={views.views} onShareInvestigation={caseLink.shareInvestigation} />
           </ErrorBoundary>
         </main>
         {ui.inspector && !narrow ? (
@@ -307,7 +327,7 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio }: App
               query={query.state}
               report={reportView}
               engine={engine}
-              profile={runtime.profile}
+              profile={shownProfile}
               datasets={entries.length}
               importedBytes={runtime.datasets.registry.importedBytes()}
               declaredExpectations={expectationCount}
@@ -345,7 +365,7 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio }: App
         facts={[
           `${entries.length} dataset${entries.length === 1 ? '' : 's'} · ${formatBytes(runtime.datasets.registry.importedBytes())}`,
           `Last query ${query.state.status === 'done' || query.state.status === 'error' ? elapsedText(query.state.elapsedMs) : '–'}`,
-          `Limit ${runtime.profile.results.maxRows.toLocaleString('en-US')} rows`,
+          `Limit ${rowLimit.toLocaleString('en-US')} rows`,
         ]}
       />
       <Dialog open={detailsOpen} title="Operation details" onClose={() => setDetailsOpen(false)} returnFocus={detailsButton} wide focusTitle>
@@ -353,7 +373,7 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio }: App
           ops={ops}
           engine={engine.state}
           info={engine.info}
-          profile={runtime.profile}
+          profile={shownProfile}
           now={now}
           importedBytes={runtime.datasets.registry.importedBytes()}
           transactionMayBeOpen={query.transactionMayBeOpen}
@@ -367,6 +387,7 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio }: App
           </Button>
         </div>
       </Dialog>
+      {caseLink.dialog}
       <SettingsDialog
         open={settingsOpen}
         theme={theme}
@@ -378,11 +399,14 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio }: App
         worksheets={studio.worksheets}
         announce={runtime.announcer.announce}
         keeper={studio.keeper}
+        settings={settings}
+        maxResultRows={runtime.profile.results.maxRows}
       />
       <ShortcutsDialog open={shortcutsOpen} onClose={closeShortcuts} returnFocus={shortcutsButton} platform={platform} />
       <CommandPalette open={ui.palette} commandsFor={commandsFor} onClose={closePalette} returnFocus={paletteReturn} />
     </div>
     </DialogSuspendContext.Provider>
+    </SettingsContext.Provider>
     ) : null}
     <DemoDialog impact={impact} onCancel={cancelDemo} onConfirm={startDemo} returnFocus={demoReturnFocus} />
     </>

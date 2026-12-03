@@ -1,15 +1,22 @@
-// Result export (CSV and JSON) of the rows already loaded in the workspace. Pure: the caller hands
+// Result export (CSV, TSV and JSON) of the rows already loaded in the workspace. Pure: the caller hands
 // the text to downloadText() from a user action. Values are the exact text the engine produced
 // (never JavaScript numbers), SQL NULL stays distinct from the empty string, and the export says
 // what it covers: only the loaded rows and columns, with every truncation cause in words.
 import type { BoundedResult, CellText } from '../../core/results/types';
 
 export const CSV_MIME = 'text/csv;charset=utf-8';
+export const TSV_MIME = 'text/tab-separated-values;charset=utf-8';
 export const JSON_MIME = 'application/json;charset=utf-8';
 
 export interface ResultExportMeta {
   /** The query had a top-level ORDER BY (the rows are the first ones in that order). */
   readonly ordered?: boolean;
+}
+
+/** Options for the delimited exports (CSV and TSV). */
+export interface DelimitedOptions {
+  /** Write the header row of column names first (default true; Settings → Exports). */
+  readonly header?: boolean;
 }
 
 export interface ResultExportScope {
@@ -65,23 +72,23 @@ export function resultExportScope(r: BoundedResult): ResultExportScope {
 }
 
 /** Notes to show next to the export action (plain words; each caveat separately). */
-export function resultExportNotes(r: BoundedResult, format: 'csv' | 'json', meta: ResultExportMeta = {}): string[] {
+export function resultExportNotes(r: BoundedResult, format: 'csv' | 'tsv' | 'json', meta: ResultExportMeta = {}): string[] {
   const s = resultExportScope(r);
   const notes = [`Exports the ${plural(s.rowsExported, 'row', 'rows')} loaded in the workspace, not a re-run of the query.`, ...s.causes];
   if (r.rows.length && !meta.ordered) notes.push('Without ORDER BY the row order is the display order, which is not guaranteed.');
   if (s.unavailableCells.length) {
     notes.push(
-      format === 'csv'
-        ? `${plural(s.unavailableCells.length, 'value is', 'values are')} not available as exact text and ${s.unavailableCells.length === 1 ? 'is' : 'are'} written as an empty field, which looks like NULL in CSV. JSON export marks ${s.unavailableCells.length === 1 ? 'it' : 'them'} separately.`
+      format !== 'json'
+        ? `${plural(s.unavailableCells.length, 'value is', 'values are')} not available as exact text and ${s.unavailableCells.length === 1 ? 'is' : 'are'} written as an empty field, which looks like NULL in ${format.toUpperCase()}. JSON export marks ${s.unavailableCells.length === 1 ? 'it' : 'them'} separately.`
         : `${plural(s.unavailableCells.length, 'value is', 'values are')} not available as exact text and ${s.unavailableCells.length === 1 ? 'is' : 'are'} marked as not exported.`,
     );
   }
-  if (format === 'csv') notes.push('In the CSV, NULL is an empty field and the empty string is "" (quoted).');
+  if (format !== 'json') notes.push(`In the ${format.toUpperCase()}, NULL is an empty field and the empty string is "" (quoted).`);
   return notes;
 }
 
 /** `queryverdict-result-<n>-rows.<ext>`. */
-export function resultFilename(r: BoundedResult, ext: 'csv' | 'json'): string {
+export function resultFilename(r: BoundedResult, ext: 'csv' | 'tsv' | 'json'): string {
   return `queryverdict-result-${r.rows.length}-${r.rows.length === 1 ? 'row' : 'rows'}.${ext}`;
 }
 
@@ -90,20 +97,38 @@ export function csvField(text: string): string {
   return text === '' || /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-function csvCell(c: CellText | undefined): string {
-  if (!c || c.kind === 'null' || c.kind === 'unsupported') return '';
-  return csvField(c.text);
+/**
+ * RFC 4180 CSV: a header row of column names (unless `header` is false), CRLF line endings,
+ * exact text values, NULL as an empty field and the empty string as "". Values not available as
+ * exact text are empty fields (see resultExportNotes). No byte-order mark is added (the text is
+ * exactly the values).
+ */
+export function resultToCsv(r: BoundedResult, options: DelimitedOptions = {}): string {
+  return delimited(r, ',', csvField, options);
 }
 
 /**
- * RFC 4180 CSV: a header row of column names, CRLF line endings, exact text values, NULL as an
- * empty field and the empty string as "". Values not available as exact text are empty fields
- * (see resultExportNotes). No byte-order mark is added (the text is exactly the values).
+ * One TSV field, quoted the same way as CSV but for tabs: quoted when it holds a tab, quote, CR or
+ * LF, or is the empty string, with inner quotes doubled. DuckDB reads it back with
+ * `delim='\t', quote='"'` (the options the app's own TSV import uses).
  */
-export function resultToCsv(r: BoundedResult): string {
-  const lines = [r.columns.map((c) => csvField(c.name)).join(',')];
-  for (const row of r.rows) lines.push(r.columns.map((_, ci) => csvCell(row[ci])).join(','));
-  return `${lines.join('\r\n')}\r\n`;
+export function tsvField(text: string): string {
+  return text === '' || /["\t\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+/**
+ * TSV: the CSV rules with a tab delimiter. A header row of column names (unless `header` is
+ * false), CRLF line endings, exact text values, NULL as an empty field and the empty string as "".
+ */
+export function resultToTsv(r: BoundedResult, options: DelimitedOptions = {}): string {
+  return delimited(r, '\t', tsvField, options);
+}
+
+function delimited(r: BoundedResult, sep: string, field: (text: string) => string, { header = true }: DelimitedOptions): string {
+  const cell = (c: CellText | undefined) => (!c || c.kind === 'null' || c.kind === 'unsupported' ? '' : field(c.text));
+  const lines = header ? [r.columns.map((c) => field(c.name)).join(sep)] : [];
+  for (const row of r.rows) lines.push(r.columns.map((_, ci) => cell(row[ci])).join(sep));
+  return lines.length ? `${lines.join('\r\n')}\r\n` : '';
 }
 
 /** Unique object keys for the columns: a repeated name gets " (2)", " (3)", … */

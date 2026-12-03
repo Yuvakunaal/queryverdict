@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { DEFAULT_FOLDER } from '../../stores/folderStore';
 import type { EngineRuntime } from '../../app/bootstrap';
 import { isActiveStage } from '../../stores/importStore';
 import { Button } from '../../ui/Button';
@@ -6,6 +7,11 @@ import { DatasetTree } from './DatasetTree';
 import { ImportDialog } from './ImportDialog';
 import { Inspector, type InspectorTab } from './Inspector';
 import { entryKey, isAmbiguous } from './model';
+import { FolderPanel } from './FolderPanel';
+import type { FolderStore } from '../../stores/folderStore';
+
+const noSubscribe = () => () => undefined;
+const noFolders = () => null;
 
 /** The explorer's parts, placed by the workspace layout (M05). */
 export interface ExplorerParts {
@@ -28,6 +34,8 @@ export interface ExplorerOptions {
   onSelect?(): void;
   /** Loads the bundled demo (M13); the button is passed for focus return. */
   onLoadDemo?(opener: HTMLElement): void;
+  /** Folders (P-136): when given, the sidebar lists them and the datasets are the active folder's. */
+  folders?: FolderStore | null;
 }
 
 /**
@@ -41,6 +49,8 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
   const engine = useSyncExternalStore(runtime.engine.subscribe, runtime.engine.getSnapshot);
   const report = useSyncExternalStore(runtime.reports.subscribe, runtime.reports.getSnapshot);
   const engineReady = engine.state.kind === 'ready' || engine.state.kind === 'busy';
+  const folderStore = options.folders ?? null;
+  const folderState = useSyncExternalStore(folderStore?.subscribe ?? noSubscribe, folderStore?.getSnapshot ?? noFolders);
   const [selected, setSelected] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [tab, setTab] = useState<InspectorTab>('schema');
@@ -129,6 +139,8 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
         </Button>
       </div>
       {!engineReady ? <p className="sidebar-note">Import is available when the engine is ready.</p> : null}
+      {options.folders ? <FolderPanel folders={options.folders} registry={datasets.registry} engineReady={engineReady} announce={announcer.announce} /> : null}
+      {options.folders ? <p className="fd-in">Tables in <strong>{options.folders.label(folderState?.active ?? DEFAULT_FOLDER)}</strong></p> : null}
       <div className="sidebar-list">
         {entries.length || importing.length ? (
           <DatasetTree entries={entries} importing={importing} selected={selected} expanded={expanded} onSelect={select} onToggle={toggle} onShowImports={() => openImport(null)} />
@@ -180,7 +192,7 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
     </section>
   );
 
-  const dialog = <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} returnFocus={returnFocus} imports={imports} entries={entries} limits={profile.imports} engineReady={engineReady} />;
+  const dialog = <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} returnFocus={returnFocus} imports={imports} entries={entries} limits={profile.imports} engineReady={engineReady} {...(folderStore ? { targetFolder: folderStore.label(folderState?.active ?? DEFAULT_FOLDER) } : {})} />;
 
   return { sidebar, drawerToggle, detail, getStarted, dialog, selectedName: entry?.relation ?? null };
 }

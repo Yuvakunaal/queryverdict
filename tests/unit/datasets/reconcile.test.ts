@@ -43,7 +43,7 @@ describe('catalog reconciliation (QV-ENG-011)', () => {
     expect(e).toMatchObject({ state: 'failed', reason: 'Choose the file again.' });
   });
 
-  it('SQL-created tables and views appear; views, ambiguous names, other schemas and generated columns are not Verdict-eligible', () => {
+  it('SQL-created tables and views appear; views, ambiguous names and generated columns are not Verdict-eligible; other databases and folders are not datasets', () => {
     const entries = mergeCatalog({
       catalog: snap([
         table('t_sql', '1'), table('t_gen', '2', { generated: true }), table('t_other', '3', { database: 'other' }), table('t_tmp', '4', { database: 'temp', temporary: true }),
@@ -55,9 +55,22 @@ describe('catalog reconciliation (QV-ENG-011)', () => {
     expect(by('t_sql')[0]).toMatchObject({ origin: 'sql', verdictEligible: true });
     expect(by('t_tmp')[0]?.verdictEligible).toBe(true);
     expect(by('t_gen')[0]?.eligibilityReason).toMatch(/generated/);
-    expect(by('t_other')[0]?.eligibilityReason).toMatch(/outside the current schema/);
+    expect(by('t_other')).toEqual([]); // another database: not in the active folder (P-136)
     expect(by('v')[0]).toMatchObject({ kind: 'view', verdictEligible: false });
     expect(by('dup').every((e) => e.verdictEligible === false && /ambiguous/.test(e.eligibilityReason ?? ''))).toBe(true);
     expect(by('__qv_scratch')).toEqual([]);
+  });
+
+  it('folders (P-136): only the active folder\'s tables and imports are datasets; the same name may exist in another folder', () => {
+    const catalog: CatalogSnapshot = { ...snap([table('orders', '1'), table('orders', '2', { schema: 'sales' }), table('people', '3', { schema: 'hr' })]), currentSchema: 'sales' };
+    const entries = mergeCatalog({
+      catalog,
+      tracked: [tracked('orders', '1'), { ...tracked('orders', '2'), identity: { database: 'memory', schema: 'sales', oid: '2' } }],
+      generation: G(1), epoch: E(1), folder: 'sales',
+    });
+    expect(entries.map((e) => [e.relation, e.identity?.schema, e.origin, e.verdictEligible])).toEqual([['orders', 'sales', 'imported', true]]);
+    // In Default, the other import of the same name is the dataset, and nothing is ambiguous.
+    const inMain = mergeCatalog({ catalog: { ...catalog, currentSchema: 'main' }, tracked: [tracked('orders', '1')], generation: G(1), epoch: E(1), folder: 'main' });
+    expect(inMain.map((e) => [e.relation, e.identity?.oid, e.verdictEligible])).toEqual([['orders', '1', true]]);
   });
 });

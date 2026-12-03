@@ -104,6 +104,8 @@ export interface Lease {
    * running it itself. Deferred cleanups run newest first (like unwinding a stack).
    */
   deferCleanup(sql: string): void;
+  /** Reads a file the engine wrote in its virtual file system (CaseLink snapshots, P-139). */
+  readFile(name: string): Promise<Uint8Array>;
   /** Registers unregistration of a file the session performs (bounded) if the operation does not. */
   deferDropFile(name: string): void;
   /** Removes a deferred cleanup without running it (for example ROLLBACK after a successful COMMIT). */

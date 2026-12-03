@@ -7,6 +7,8 @@
 //     one statement of another kind; "multiple statements" → several; otherwise its parse or
 //     bind error is reported and nothing ran.
 //  2. Several statements are refused (ES-12, AM-004): nothing runs.
+//  0. Before any of this, with folders managed (P-136), every statement must stay inside the
+//     active folder (src/core/query/folderGuard.ts); a refused statement never reaches the engine.
 //  3. One read-only SELECT is read exactly, as DuckDB's own text, through an outer projection:
 //       SELECT left(CAST(c1 AS VARCHAR), cellChars + 1), … FROM (\n<statement>\n) AS __qv_result(c1, …) LIMIT maxRows + 1
 //     Column names and types come from DESCRIBE (binds, does not execute). The statement's own
@@ -30,6 +32,7 @@ import { ResultCollector, type CollectLimits } from '../results/collect';
 import type { BoundedResult, ResultColumn } from '../results/types';
 import { EngineError, RefusedError } from '../util/errors';
 import { leadingKeyword, trimTerminator } from './sqlText';
+import { checkFolderAccess, folderLabel } from './folderGuard';
 
 export interface QueryRun {
   readonly sql: string;
@@ -281,6 +284,29 @@ function execute(lease: Lease, sql: string, cls: StatementClass, profile: Releas
   return runStatement(lease, sql, profile, epoch, cls.transactionHint, { readOnly: false, onSent });
 }
 
+/**
+ * A missing table that exists in another folder (P-136): the error says which folder has it, so
+ * the user knows to activate it. Read on the same lease; if that lookup fails (for example in an
+ * aborted transaction) the original error is kept unchanged.
+ */
+async function withFolderHint(lease: Lease, e: unknown): Promise<unknown> {
+  if (!(e instanceof EngineError)) return e;
+  const m = /Table with name ([^\s!]+) does not exist/i.exec(e.message);
+  if (!m) return e;
+  try {
+    const rows = await lease.query(
+      `SELECT DISTINCT schema_name::VARCHAR FROM duckdb_tables() WHERE database_name = current_database() AND lower(table_name) = lower(${sqlString(m[1] as string)}) AND schema_name <> current_schema() AND schema_name <> 'main' ORDER BY 1 LIMIT 5`,
+      { columns: 1, maxRows: 5 },
+    );
+    const where = rows.map((r) => folderLabel(r[0] ?? '')).filter(Boolean);
+    if (!where.length) return e;
+    const list = where.length === 1 ? `the folder ${where[0]}` : `the folders ${where.join(', ')}`;
+    return new EngineError(e.phase, `${e.message} ${m[1]} is in ${list}; activate it in the Explorer to query it.`, { cause: e });
+  } catch {
+    return e;
+  }
+}
+
 /** Prefixes an error with the statement it came from (several statements ran in one action). */
 function inStatement(e: unknown, k: number, n: number): unknown {
   const where = `Statement ${k} of ${n}`;
@@ -367,6 +393,15 @@ export function runStatements(session: EngineSession, statements: readonly strin
       start.epoch = session.epoch;
       if (n === 0) throw new RefusedError('There is no statement to run here. Write a query, or place the cursor in one.');
       if (n === 1 && (statements[0] as string).trim() === '') throw new RefusedError('The editor is empty. Write a query first.');
+      // Folder isolation (P-136): every statement must stay inside the active folder, checked
+      // before any of them reaches the engine.
+      const folders = session.folderContext();
+      if (folders) {
+        for (let k = 0; k < n; k++) {
+          const refusal = checkFolderAccess(statements[k] as string, folders);
+          if (refusal) throw new RefusedError(n === 1 ? refusal.reason : `Statement ${k + 1} of ${n}: ${refusal.reason}`);
+        }
+      }
       const classes: StatementClass[] = [];
       for (let k = 0; k < n; k++) {
         const sql = statements[k] as string;
@@ -393,7 +428,8 @@ export function runStatements(session: EngineSession, statements: readonly strin
         try {
           last = await execute(lease, statements[k] as string, cls, profile, session, onSent);
         } catch (e) {
-          throw n === 1 ? e : inStatement(e, k + 1, n);
+          const hinted = folders ? await withFolderHint(lease, e) : e;
+          throw n === 1 ? hinted : inStatement(hinted, k + 1, n);
         }
         progress.mutationInFlight = false;
         progress.completed = k + 1;

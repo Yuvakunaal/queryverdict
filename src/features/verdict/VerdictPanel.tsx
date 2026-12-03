@@ -32,6 +32,8 @@ export interface VerdictPanelProps {
   onOpenDetail?(): void;
   onBack?(): void;
   onCancel(): void;
+  /** Shares this report as a reproducible investigation (CaseLink, P-139); shown for a current, authoritative report. */
+  onShareInvestigation?(opener: HTMLElement): void;
   /** The app's status region, for the expectation editor. */
   announce?(message: string): void;
   readonly headingRef?: Ref<HTMLHeadingElement>;
@@ -55,7 +57,7 @@ const SECTIONS: readonly { id: Section; label: string }[] = [
   { id: 'coverage', label: 'Coverage' },
 ];
 
-export function VerdictPanel({ view, analysis, engine, expectations, analyzeKeys, detail, cancelHere, onOpenDetail, onBack, onCancel, announce, headingRef, execution }: VerdictPanelProps) {
+export function VerdictPanel({ view, analysis, engine, expectations, analyzeKeys, detail, cancelHere, onOpenDetail, onBack, onCancel, onShareInvestigation, announce, headingRef, execution }: VerdictPanelProps) {
   // Sections (P-130): Overview shows everything in reading order; the others focus on one part.
   const [section, setSection] = useState<Section>('overview');
   const id = useId();
@@ -112,6 +114,11 @@ export function VerdictPanel({ view, analysis, engine, expectations, analyzeKeys
               <Button ref={replayBtn} className="btn-small" variant="quiet" onClick={() => openCopy('replay')} aria-haspopup="dialog">
                 View diagnostic SQL
               </Button>
+              {onShareInvestigation && view.current && report.authoritative ? (
+                <Button className="btn-small" variant="quiet" onClick={(e) => onShareInvestigation(e.currentTarget)} aria-haspopup="dialog">
+                  Share investigation…
+                </Button>
+              ) : null}
             </>
           ) : null}
           {detail ? (

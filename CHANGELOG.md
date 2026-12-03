@@ -2,6 +2,59 @@
 
 All notable changes to QueryVerdict are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-03
+
+### Folders
+
+- Folders keep the tables of different projects or tasks apart, like schemas in Snowflake.
+  - Every workspace has **Default**. Create more with **New folder**, and delete them with a confirmation.
+- Exactly one folder is active, and it is the only one queries can read.
+  - Run SQL, Analyze, imports, the Profiler, rules, previews and editor suggestions all work in the active folder.
+  - Choose it in the Explorer or in the editor toolbar.
+- Strict isolation. A statement that reaches another folder is refused before anything runs:
+  - a qualified name;
+  - `USE` or `SET search_path`;
+  - a temporary table;
+  - `query_table()`, `query()` or a catalog function.
+- A table that exists only in another folder is reported with that folder's name, so you know which one to activate.
+- Two folders can each have a table with the same name.
+- Folder names are kept in this browser. Kept datasets return to their own folder after a reload.
+
+### CaseLink
+
+- **Share** (in the header, and **Share investigation…** in the Verdict tab) packs a workspace or a Verdict investigation into a link (`#case=…`) or a `.qvcase` file. Nothing is uploaded: the case lives in the link fragment or the file.
+- Per table: not included, schema only, all rows, or the first N rows. Rows are an exact Parquet snapshot (types and NULLs kept). For an investigation, **Reduce** keeps only the rows that still show every reported symptom (checked by Analyze), and **Replace values** swaps keys and values for synthetic ones while keeping the measurements.
+- Before generating, the dialog shows the measured size, the link length and the exact contents, and asks for consent.
+- Recipients see a Case Viewer first: nothing runs and the workspace is unchanged until they choose **Open**. The case opens in its own folder; **Keep in this browser** keeps it, **Close case** removes it.
+- **Reproduce investigation** runs Analyze on the shared data and compares every reported measurement: Reproduced, Partially reproduced, Not reproduced or Inconclusive.
+- Incoming cases are strictly validated, size-bounded (compressed and expanded) and checksummed; malformed or oversized cases are refused with a reason.
+
+### Import
+
+- Paste or type data in the Import dialog: CSV, TSV, semicolon- or pipe-separated text with a header row, a JSON array of objects, or NDJSON.
+  - The format and separator are detected and shown before importing.
+  - The same strict import, naming rules and size limits apply as for files.
+- The dialog shows which folder the import goes into.
+
+### Settings
+
+- Editor: font size, line numbers, wrap by default, suggestions on or off, keyword case.
+- Results: row density, how NULL is shown, digit grouping (display only), rows to load per run.
+- Exports: default format and header row.
+- Behaviour:
+  - ask before closing a worksheet with unsaved changes (on by default);
+  - start on the home page or the workspace;
+  - show the sidebar and the inspector.
+- Reset to defaults. Only changed settings are kept in this browser.
+
+### Exports
+
+- Results export as TSV, alongside CSV and JSON.
+
+### Fixes
+
+- Folder rows in the Explorer never cut a folder's name short.
+
 ## [1.0.0] - 2026-11-29
 
 The first release: a browser-only SQL workspace that checks what a join did to your rows. Everything runs in the browser tab on DuckDB 1.5.4 compiled to WebAssembly. Nothing is uploaded, and there is no account or backend.
@@ -47,4 +100,5 @@ The first release: a browser-only SQL workspace that checks what a join did to y
 - Not yet deployed publicly. Browser support and dataset size limits are to be confirmed by measurement first.
 - Verdict analyses one join per statement. It does not prove a query correct or check business metrics.
 
+[1.1.0]: https://github.com/Yuvakunaal/queryverdict/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Yuvakunaal/queryverdict/releases/tag/v1.0.0

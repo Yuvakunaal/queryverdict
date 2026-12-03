@@ -2,11 +2,11 @@
 
 **Your query passed. Did your data?**
 
-[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE) ![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-informational.svg)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE) ![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-informational.svg)
 
-> **Status: version 1.0.0, runs locally, not deployed yet.** The application is complete for its first scope and runs on your machine (see [Run it locally](#run-it-locally)). Licence and third-party notices are in place for distribution; a public site follows once browser support and dataset limits are confirmed by measurement.
+> **Status: version 1.1.0, runs locally, not deployed yet.** The application is complete for its first scope and runs on your machine (see [Run it locally](#run-it-locally)). Licence and third-party notices are in place for distribution; a public site follows once browser support and dataset limits are confirmed by measurement.
 
-QueryVerdict is a browser-native SQL workspace for investigating joins. A join can run without an error and keep the row count you expected while some rows were copied and others dropped. QueryVerdict measures what one join did, key by key, and checks it against the join rules you declare. Your files are read in your browser tab: no backend, no account, no install.
+Run, explore, debug, verify and share SQL, entirely in your browser. QueryVerdict is a browser-native SQL workspace for investigating joins. A join can run without an error and keep the row count you expected while some rows were copied and others dropped. QueryVerdict measures what one join did, key by key, and checks it against the join rules you declare. Your files are read in your browser tab: no backend, no account, no install.
 
 ## What works today
 
@@ -19,11 +19,14 @@ QueryVerdict is a browser-native SQL workspace for investigating joins. A join c
 
 **The SQL workspace**
 
-- **Datasets:** import CSV, TSV, JSON, NDJSON and Parquet files as session tables; inspect schema and a bounded preview. JSON numbers with a fraction or exponent are read as DOUBLE (about 15–17 significant digits); the import dialog says so.
+- **Folders:** keep each project's tables apart, like Snowflake schemas. Only the active folder's tables can be queried, analysed or suggested; reaching another folder is refused before anything runs.
+- **Datasets:** import CSV, TSV, JSON, NDJSON and Parquet files, or paste or type CSV-like text or JSON, as tables of the active folder; inspect schema and a bounded preview. JSON numbers with a fraction or exponent are read as DOUBLE (about 15–17 significant digits); the import dialog says so.
 - **Editor:** DuckDB SQL (DuckDB 1.5.4 compiled to WebAssembly) in worksheets (tabs that keep drafts across reloads), Run SQL on the statement at the cursor or the selection, suggestions for tables (with row counts) and columns (with types, also after an alias), Format SQL, command palette (Ctrl/Cmd K), query history.
-- **Results:** bounded result grid, bar and line charts, CSV and JSON export, Execution Details and Messages, cancellation and recovery after an engine restart.
+- **Results:** bounded result grid, bar and line charts, CSV, TSV and JSON export, Execution Details and Messages, cancellation and recovery after an engine restart.
 - **Profiler:** NULLs, distinct values, minimum, maximum, common values and a histogram per column, computed when you choose Profile.
 - **Data quality rules:** declare a column unique, not null, non-negative or within a range, and check it against the data.
+- **Settings:** editor, results, export and behaviour choices, kept only when changed.
+- **CaseLink sharing:** share a workspace (SQL, chosen tables, the last result) or a Verdict investigation as a link or a `.qvcase` file. Each table is shared as schema only, an exact snapshot, a reduced case that keeps the finding, or with values replaced; you see the exact contents before anything is created. The recipient opens it in an isolated folder, runs nothing until asked, and can reproduce an investigation independently. No server is involved: the case lives in the link fragment or the file.
 - **Locked-down engine:** statements that change engine settings or reach the network or files you did not import are refused.
 - **Demo:** two small synthetic tables and an example query, loaded with one action.
 

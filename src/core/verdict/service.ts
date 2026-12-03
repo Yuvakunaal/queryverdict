@@ -1,5 +1,6 @@
 // VerdictService (ARCHITECTURE §14–§16; IMPLEMENTATION_PLAN M08). One analysis is ONE `verdict`
 // operation on the M02 session: it waits in the same FIFO queue as user SQL and imports, owns the
+import { checkFolderAccess } from '../query/folderGuard';
 // engine exclusively through a revocable lease while it runs (nothing can interleave), runs every
 // probe inside one transaction of its own that the session always rolls back, and produces a
 // draft. The draft is published through the fence (report.ts) after the operation settled, in the
@@ -12,6 +13,8 @@
 // frequencies → statistics → invariants → SEMI JOIN recount → executed count (budgeted) →
 // witnesses → witness recounts on the inputs and through the join (budgeted, cumulative) → end
 // fingerprints and table identities → draft.
+import type { AnalyzeOptions } from './types';
+import { quoteIdent as quoteSchema } from './probes';
 import type { EngineSession } from '../engine/session';
 import type { Lease, OperationBounds, OperationHandle, OperationResult } from '../engine/types';
 import type { ReleaseProfile } from '../profile/profile';
@@ -57,7 +60,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).spl
 export class Verdict implements VerdictService {
   constructor(private readonly deps: VerdictDeps) {}
 
-  analyze(sql: string, expectations: readonly unknown[]): OperationHandle<VerdictReport> {
+  analyze(sql: string, expectations: readonly unknown[], options: AnalyzeOptions = {}): OperationHandle<VerdictReport> {
     const { session, profile, sink } = this.deps;
     const declared = [...expectations];
     const id = crypto.randomUUID();
@@ -67,7 +70,18 @@ export class Verdict implements VerdictService {
     let cancelled = false;
     let deadlineReached = false;
     const submittedAt = performance.now();
-    const inner = session.submit<DraftReport>('verdict', async (lease) => this.body(lease, sql, await hash, declared), bounds, 'the query in the editor');
+    const inner = session.submit<DraftReport>('verdict', async (lease) => {
+      if (options.schema === undefined) return this.body(lease, sql, await hash, declared);
+      // A scratch schema (CaseLink reducer): switch for this operation only; the session applies
+      // the active folder again before the next operation, whatever happens here.
+      session.invalidateFolders();
+      await lease.query(`USE ${quoteSchema(options.schema)}`, { maxRows: 1 });
+      try {
+        return await this.body(lease, sql, await hash, declared);
+      } finally {
+        session.invalidateFolders();
+      }
+    }, bounds, options.schema === undefined ? 'the query in the editor' : 'a reduced case');
     // One analysis-wide deadline that includes the time spent waiting in the queue.
     const timer = setTimeout(() => {
       deadlineReached = true;
@@ -88,7 +102,7 @@ export class Verdict implements VerdictService {
         deadlineMs: deadlineReached ? deadlineMs : null,
         session: { generation: session.generation, epoch: session.epoch, state: session.state }, now: Date.now(),
       });
-      sink?.publish(report);
+      if (options.publish !== false) sink?.publish(report);
       return { terminal: r.terminal, value: report, generation: r.generation };
     })();
     return {
@@ -102,6 +116,11 @@ export class Verdict implements VerdictService {
 
   private async body(lease: Lease, sqlText: string, queryHash: string, declared: readonly unknown[]): Promise<DraftReport> {
     const { session, profile } = this.deps;
+    // Folder isolation (P-136): a statement that reaches outside the active folder is never
+    // analysed; nothing is sent to the engine for it.
+    const folders = session.folderContext();
+    const refusal = folders ? checkFolderAccess(sqlText, folders) : null;
+    if (refusal) throw new RefusedError(`Not analyzed: ${refusal.reason}`);
     const v = profile.verdict;
     const gate = createBudgetGate({ executionPairRows: v.executionPairRows, groupingBytes: v.groupingBytes, maxInputRows: v.maxInputRows, maxTransferBytes: MAX_DIAGNOSTIC_TRANSFER_BYTES });
     const run = new ProbeRunner(lease, gate);
@@ -252,6 +271,8 @@ class Analysis {
       stream: () => Promise.reject(new RefusedError('Verdict probes do not stream results')),
       prepareCheck: (sql) => l.prepareCheck(sql), deferCleanup: (sql) => l.deferCleanup(sql), deferDropFile: (n) => l.deferDropFile(n),
       forgetCleanup: (sql) => l.forgetCleanup(sql), cleanup: (sql) => l.cleanup(sql), registerFile: (n, f) => l.registerFile(n, f), dropFile: (n) => l.dropFile(n),
+      // Verdict never reads engine files.
+      readFile: () => Promise.reject(new RefusedError('Verdict probes do not read files')),
     };
   }
 

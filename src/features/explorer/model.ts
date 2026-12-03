@@ -17,7 +17,7 @@ export const STATE: Record<DatasetState, { readonly label: string; readonly tone
   failed: { label: 'Failed', tone: 'violation', description: 'The last re-import did not complete.' },
 };
 
-export const ORIGIN: Record<DatasetOrigin, string> = { imported: 'Imported', sql: 'Created by SQL', demo: 'Demo' };
+export const ORIGIN: Record<DatasetOrigin, string> = { imported: 'Imported', sql: 'Created by SQL', demo: 'Demo', case: 'Shared case' };
 
 /** Whether the table exists in the engine now (only these can be previewed or queried). */
 export const isPresent = (e: Pick<DatasetEntry, 'state'>) => e.state === 'ready' || e.state === 'changed';

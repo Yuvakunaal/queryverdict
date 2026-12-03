@@ -6,6 +6,7 @@ import { formatBytes } from '../features/explorer/model';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import type { ThemeChoice } from '../stores/uiPrefsStore';
+import { DEFAULTS, EDITOR_FONT_SIZES, effectiveResultRows, EXPORT_FORMATS, NULL_DISPLAYS, RESULT_ROWS, type NullDisplay, type Settings, type SettingsStore } from '../stores/settingsStore';
 
 const OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -28,12 +29,120 @@ export interface SettingsDialogProps {
   announce?: (message: string) => void;
   /** Opt-in dataset copies kept across reloads (P-129). */
   keeper?: DatasetKeeper | null;
+  /** Editor, results, export and behaviour settings (v1.1); their groups are shown when given. */
+  settings?: SettingsStore;
+  /** The release profile's row limit (Run SQL never loads more, whatever the setting). */
+  maxResultRows?: number;
+}
+
+const n = (v: number) => v.toLocaleString('en-US');
+const NULL_LABELS: Record<NullDisplay, string> = { NULL: 'NULL', '∅': '∅', null: 'null', blank: 'Empty cell' };
+const FORMAT_LABELS = { csv: 'CSV', tsv: 'TSV', json: 'JSON' } as const;
+const FONT_SIZES = Array.from({ length: EDITOR_FONT_SIZES.max - EDITOR_FONT_SIZES.min + 1 }, (_, i) => EDITOR_FONT_SIZES.min + i);
+const on = (v: boolean) => (v ? 'on' : 'off');
+
+/** A checkbox row like "Kept in this browser": checkbox | label, the hint under the label (aria-describedby). */
+function CheckRow({ id, label, hint, checked, onChange }: { id: string; label: string; hint: string; checked: boolean; onChange(checked: boolean): void }) {
+  return (
+    <div className="set-row">
+      <input id={id} type="checkbox" checked={checked} aria-describedby={`${id}-hint`} onChange={(e) => onChange(e.currentTarget.checked)} />
+      <label htmlFor={id}>{label}</label>
+      <p id={`${id}-hint`} className="set-hint">{hint}</p>
+    </div>
+  );
+}
+
+/**
+ * A select row: label | select, the label in the checkbox rows' label column and every select in
+ * one column on the right (stacked under the label in narrow windows); an optional hint under it.
+ */
+function SelectRow<T extends string | number>({ id, label, hint, value, options, onChange }: { id: string; label: string; hint?: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {
+  return (
+    <div className="set-field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} className="set-select" value={String(value)} aria-describedby={hint ? `${id}-hint` : undefined} onChange={(e) => {
+        const chosen = options.find((o) => String(o.value) === e.currentTarget.value);
+        if (chosen) onChange(chosen.value);
+      }}>
+        {options.map((o) => (
+          <option key={String(o.value)} value={String(o.value)}>{o.label}</option>
+        ))}
+      </select>
+      {hint ? <p id={`${id}-hint`} className="set-hint">{hint}</p> : null}
+    </div>
+  );
+}
+
+const def = (label: string, isDefault: boolean) => (isDefault ? `${label} (default)` : label);
+
+/**
+ * Editor, Results, Exports and Behaviour (v1.1). Every change applies at once and is announced in
+ * the one status region; Reset to defaults returns all of them (not theme, layout or what is kept
+ * in this browser) to the values that reproduce the behaviour before these settings existed.
+ */
+function PreferenceGroups({ settings, announce, maxResultRows }: { settings: SettingsStore; announce?: (message: string) => void; maxResultRows: number }) {
+  const s = useSyncExternalStore(settings.subscribe, settings.getSnapshot);
+  const change = <K extends keyof Settings>(key: K, value: Settings[K], message: string) => {
+    if (settings.set(key, value)) announce?.(message);
+  };
+  const limit = effectiveResultRows(s.resultRows, maxResultRows);
+  return (
+    <>
+      <fieldset className="radio-group settings-group set-section">
+        <legend>Editor</legend>
+        <SelectRow id="set-font-size" label="Font size" value={s.editorFontSize}
+          options={FONT_SIZES.map((v) => ({ value: v, label: def(`${v} px`, v === DEFAULTS.editorFontSize) }))}
+          onChange={(v) => change('editorFontSize', v, `Editor font size ${v} px.`)} />
+        <CheckRow id="set-line-numbers" label="Show line numbers" hint="In the editor’s gutter, which also marks the statement Run SQL runs." checked={s.lineNumbers} onChange={(v) => change('lineNumbers', v, `Line numbers ${on(v)}.`)} />
+        <CheckRow id="set-wrap" label="Wrap long lines by default" hint="Also sets Wrap lines now; the toolbar button still switches it for this tab." checked={s.wrapByDefault} onChange={(v) => change('wrapByDefault', v, `Wrap long lines by default ${on(v)}.`)} />
+        <CheckRow id="set-suggestions" label="Suggest tables, columns and keywords" hint="While typing. Enter accepts a suggestion; Escape closes the list." checked={s.suggestions} onChange={(v) => change('suggestions', v, `Suggestions ${on(v)}.`)} />
+        <SelectRow id="set-keyword-case" label="Keyword case" hint="For suggested keywords and Format SQL. Text in quotes and comments never changes." value={s.keywordCase}
+          options={[{ value: 'upper', label: def('UPPER', DEFAULTS.keywordCase === 'upper') }, { value: 'lower', label: def('lower', DEFAULTS.keywordCase === 'lower') }]}
+          onChange={(v) => change('keywordCase', v, `Keywords in ${v} case.`)} />
+      </fieldset>
+      <fieldset className="radio-group settings-group set-section">
+        <legend>Results</legend>
+        <SelectRow id="set-density" label="Row density" value={s.density}
+          options={[{ value: 'comfortable', label: def('Comfortable', DEFAULTS.density === 'comfortable') }, { value: 'compact', label: def('Compact', DEFAULTS.density === 'compact') }]}
+          onChange={(v) => change('density', v, `${v === 'compact' ? 'Compact' : 'Comfortable'} result rows.`)} />
+        <SelectRow id="set-null" label="Show NULL as" hint="An empty string is always shown as “empty”, so the two stay distinct." value={s.nullDisplay}
+          options={NULL_DISPLAYS.map((v) => ({ value: v, label: def(NULL_LABELS[v], v === DEFAULTS.nullDisplay) }))}
+          onChange={(v) => change('nullDisplay', v, `NULL is shown as ${v === 'blank' ? 'an empty cell' : v}.`)} />
+        <CheckRow id="set-thousands" label="Group digits in numbers (1,234,567)" hint="Display only: exports and copies keep the exact values." checked={s.thousandsSeparators} onChange={(v) => change('thousandsSeparators', v, `Digit grouping ${on(v)}.`)} />
+        <SelectRow id="set-rows" label="Rows to load" hint={`Applies to the next Run SQL. The release limit is ${n(maxResultRows)} rows${limit < s.resultRows ? `, so at most ${n(limit)} are loaded` : ''}.`} value={s.resultRows}
+          options={RESULT_ROWS.map((v) => ({ value: v, label: def(n(v), v === DEFAULTS.resultRows) }))}
+          onChange={(v) => change('resultRows', v, `Run SQL loads up to ${n(effectiveResultRows(v, maxResultRows))} rows.`)} />
+      </fieldset>
+      <fieldset className="radio-group settings-group set-section">
+        <legend>Exports</legend>
+        <SelectRow id="set-export-format" label="Default format" hint="Listed first in the Export menu." value={s.exportFormat}
+          options={EXPORT_FORMATS.map((v) => ({ value: v, label: def(FORMAT_LABELS[v], v === DEFAULTS.exportFormat) }))}
+          onChange={(v) => change('exportFormat', v, `Default export format ${FORMAT_LABELS[v]}.`)} />
+        <CheckRow id="set-export-header" label="Include a header row in CSV and TSV" hint="Column names as the first line. JSON always names its columns." checked={s.exportHeader} onChange={(v) => change('exportHeader', v, `Header row in CSV and TSV ${on(v)}.`)} />
+      </fieldset>
+      <fieldset className="radio-group settings-group set-section">
+        <legend>Behaviour</legend>
+        <CheckRow id="set-confirm-close" label="Ask before closing unsaved worksheets" hint="When a worksheet’s text differs from its saved text." checked={s.confirmCloseUnsaved} onChange={(v) => change('confirmCloseUnsaved', v, `Ask before closing unsaved worksheets ${on(v)}.`)} />
+        <SelectRow id="set-start" label="Start on" hint="When the address names no page. A link to a page always opens that page." value={s.startView}
+          options={[{ value: 'landing', label: def('Home page', DEFAULTS.startView === 'landing') }, { value: 'workspace', label: def('Workspace', DEFAULTS.startView === 'workspace') }]}
+          onChange={(v) => change('startView', v, `Start on the ${v === 'workspace' ? 'workspace' : 'home page'}.`)} />
+        <CheckRow id="set-sidebar" label="Show the sidebar" hint="At start, and now." checked={s.showSidebar} onChange={(v) => change('showSidebar', v, `Sidebar ${v ? 'shown' : 'hidden'}, also at start.`)} />
+        <CheckRow id="set-inspector" label="Show the inspector" hint="At start, and now. Narrow windows never show it." checked={s.showInspector} onChange={(v) => change('showInspector', v, `Inspector ${v ? 'shown' : 'hidden'}, also at start.`)} />
+        <div className="set-actions">
+          <Button className="btn-small" onClick={() => {
+            settings.reset();
+            announce?.('Editor, results, export and behaviour settings reset to their defaults.');
+          }}>Reset to defaults</Button>
+        </div>
+      </fieldset>
+    </>
+  );
 }
 
 const noHistory = { subscribe: () => () => undefined, getSnapshot: () => null };
 
 /** Settings (docs/UI_SPECIFICATION.md §7). The theme is remembered in this browser (P-124); layout lasts for this tab. */
-export function SettingsDialog({ open, theme, onThemeChange, onLayoutPreset, onClose, returnFocus, history, worksheets, announce, keeper }: SettingsDialogProps) {
+export function SettingsDialog({ open, theme, onThemeChange, onLayoutPreset, onClose, returnFocus, history, worksheets, announce, keeper, settings, maxResultRows = DEFAULTS.resultRows }: SettingsDialogProps) {
   const selected = useRef<HTMLInputElement>(null);
   const hist = useSyncExternalStore(history?.subscribe ?? noHistory.subscribe, history?.getSnapshot ?? noHistory.getSnapshot);
   const sheets = useSyncExternalStore(worksheets?.subscribe ?? noHistory.subscribe, worksheets?.getSnapshot ?? noHistory.getSnapshot);
@@ -56,6 +165,7 @@ export function SettingsDialog({ open, theme, onThemeChange, onLayoutPreset, onC
           </label>
         ))}
       </fieldset>
+      {settings ? <PreferenceGroups settings={settings} announce={announce} maxResultRows={maxResultRows} /> : null}
       <fieldset className="radio-group settings-group">
         <legend>Layout</legend>
         <div className="preset-row">
@@ -115,7 +225,7 @@ export function SettingsDialog({ open, theme, onThemeChange, onLayoutPreset, onC
           </div>
         </fieldset>
       ) : null}
-      <p className="set-footnote">Kept in this browser: your theme, saved worksheets and SQL drafts, query history while recording is on, and, only if you turn it on, copies of imported datasets. Results and reports are never stored. Layout applies to this tab only.</p>
+      <p className="set-footnote">Kept in this browser: your theme{settings ? ', the settings above that differ from their defaults' : ''}, your folder names and which one is active, saved worksheets and SQL drafts, query history while recording is on, and, only if you turn it on, copies of imported datasets. Results and reports are never stored. Layout applies to this tab only.</p>
       <div className="dialog-actions">
         <Button variant="primary" onClick={onClose}>
           Close

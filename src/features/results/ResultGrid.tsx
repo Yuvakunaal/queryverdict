@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { BoundedResult, CellText } from '../../core/results/types';
 import { Cell, isNumericType } from '../../ui/Table';
+import { useSettings } from '../settings/context';
+import type { NullDisplay } from '../../stores/settingsStore';
+import { displayCell } from './cellFormat';
 
 /** Widest column, in characters; longer values are ellipsised and offer the detail viewer. */
 export const COLUMN_CHARS = 40;
@@ -31,12 +34,14 @@ const needsDetail = (c: CellText) => c.kind === 'text' && (c.truncated || c.text
 /**
  * Column widths in characters from every bounded value (and the header), capped at
  * COLUMN_CHARS: fixed for the whole result, so columns never shift as rows are windowed.
+ * `thousands` measures numeric values with their digit grouping (Settings → Results).
  */
-export function columnWidths(result: BoundedResult): number[] {
+export function columnWidths(result: BoundedResult, thousands = false): number[] {
   return result.columns.map((col, ci) => {
     let w = Math.max(col.name.length, col.type.length, 4);
     for (const row of result.rows) {
-      const c = row[ci];
+      const raw = row[ci];
+      const c = raw && thousands ? displayCell(raw, col.type, true) : raw;
       if (c) w = Math.max(w, Math.min(COLUMN_CHARS + 2, textLength(c) + (needsDetail(c) ? 3 : 0)));
       if (w >= COLUMN_CHARS + 2) break;
     }
@@ -58,10 +63,27 @@ export function columnWidths(result: BoundedResult): number[] {
  * fixed height (values stay on one line) and columns fixed widths per result, so the window
  * arithmetic is exact; long, multi-line or cut values open the bounded detail viewer.
  */
+/**
+ * One grid value with the NULL display setting: the same labelled token as everywhere else, with
+ * "NULL", "∅", "null" or nothing visible (it stays distinct from the empty string, which is always
+ * the "empty" token). Assistive technology hears "NULL (no value)" whatever is shown.
+ */
+export function GridCell({ cell, nullDisplay }: { cell: CellText; nullDisplay: NullDisplay }): ReactNode {
+  if (cell.kind !== 'null' || nullDisplay === 'NULL') return <Cell cell={cell} />;
+  return (
+    <span className="token" data-token="null" data-blank={nullDisplay === 'blank' || undefined}>
+      {nullDisplay === 'blank' ? null : <span aria-hidden="true">{nullDisplay}</span>}
+      <span className="visually-hidden">NULL (no value)</span>
+    </span>
+  );
+}
+
 export function ResultGrid({ result, caption, onDetail }: ResultGridProps) {
   const id = useId();
   const { columns, rows } = result;
-  const widths = useMemo(() => columnWidths(result), [result]);
+  // Settings → Results (v1.1): row density, NULL display and digit grouping (display only).
+  const { density, nullDisplay, thousandsSeparators } = useSettings();
+  const widths = useMemo(() => columnWidths(result, thousandsSeparators), [result, thousandsSeparators]);
   const scroller = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
   // The window: rows start..end and columns cStart..cEnd, with the measured row height (0 until
@@ -125,6 +147,9 @@ export function ResultGrid({ result, caption, onDetail }: ResultGridProps) {
     return () => ro.disconnect();
   }, [update]);
 
+  // A density change alters the row height: measure the window again.
+  useEffect(() => update(), [density, update]);
+
   // One delegated handler for every detail button (no per-cell closures).
   const onClick = (e: MouseEvent<HTMLTableSectionElement>) => {
     const b = (e.target as Element).closest('button[data-r]');
@@ -148,7 +173,7 @@ export function ResultGrid({ result, caption, onDetail }: ResultGridProps) {
   const span = 1 + (leftSpan > 0 ? 1 : 0) + (cEnd - cStart) + (rightSpan > 0 ? 1 : 0);
   const shownColumns = columns.slice(cStart, cEnd);
   return (
-    <div ref={scroller} className="result-scroll" tabIndex={0} role="region" aria-labelledby={`${id}-caption`} onScroll={update}>
+    <div ref={scroller} className="result-scroll" data-density={density === 'compact' ? 'compact' : undefined} tabIndex={0} role="region" aria-labelledby={`${id}-caption`} onScroll={update}>
       <span ref={measure} className="result-measure" aria-hidden="true">
         {'0'.repeat(100)}
       </span>
@@ -200,14 +225,15 @@ export function ResultGrid({ result, caption, onDetail }: ResultGridProps) {
                   {ri + 1}
                 </th>
                 {leftSpan > 0 ? <td aria-hidden="true" className="spacer" /> : null}
-                {r.slice(cStart, cEnd).map((c, kc) => {
+                {r.slice(cStart, cEnd).map((raw, kc) => {
                   const ci = cStart + kc;
+                  const c = displayCell(raw, columns[ci]?.type, thousandsSeparators);
                   return (
                     <td key={ci} aria-colindex={ci + 2} data-numeric={isNumericType(columns[ci]?.type) || undefined}>
                       {needsDetail(c) ? (
                         <span className="cell-long">
                           <span className="cell-text">
-                            <Cell cell={c} />
+                            <GridCell cell={c} nullDisplay={nullDisplay} />
                           </span>
                           <button type="button" className="cell-detail" data-r={ri} data-c={ci} aria-label={`Show value of ${columns[ci]?.name ?? 'column'}, row ${ri + 1}`}>
                             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
@@ -216,7 +242,7 @@ export function ResultGrid({ result, caption, onDetail }: ResultGridProps) {
                           </button>
                         </span>
                       ) : (
-                        <Cell cell={c} />
+                        <GridCell cell={c} nullDisplay={nullDisplay} />
                       )}
                     </td>
                   );

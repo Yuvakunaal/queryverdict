@@ -5,7 +5,7 @@
 // tables that exist in the catalog). Batches stay until dismissed, so their outcome and Cancel
 // remain reachable after the dialog is closed; a File is released as soon as its import has
 // succeeded (it is kept only for a failed or cancelled file, for "Review again").
-import type { DatasetEntry, ImportProgress, ImportRequest, Importer } from '../core/datasets/types';
+import type { DatasetEntry, ImportProgress, ImportRequest, Importer, PastedDelimiter } from '../core/datasets/types';
 import type { OperationHandle } from '../core/engine/types';
 import { createStore, type Store } from './createStore';
 
@@ -14,6 +14,8 @@ export interface ImportItem {
   /** Present while the file may be needed again (in progress, failed or cancelled). */
   readonly file?: File;
   readonly requestedName?: string;
+  /** v1.1.0: the semicolon or pipe separator of pasted text (its "Review again" goes back to the paste box). */
+  readonly delimiter?: PastedDelimiter;
 }
 
 export interface ImportBatchView {
@@ -38,6 +40,7 @@ export const isActiveStage = (s: ImportProgress['stage']) => ACTIVE.has(s);
 interface Batch {
   files: (File | undefined)[];
   readonly names: readonly (string | undefined)[];
+  readonly delimiters: readonly (PastedDelimiter | undefined)[];
   readonly handles: readonly OperationHandle<DatasetEntry>[];
   readonly progress: Store<readonly ImportProgress[]>;
   readonly off: () => void;
@@ -56,7 +59,8 @@ export function createImportStore(importer: Importer, onSettled?: (batch: Import
       items: b.names.map((requestedName, i) => {
         const p = progress.find((x) => x.id === `import-${i}`) ?? { id: `import-${i}`, fileName: b.files[i]?.name ?? '', stage: 'queued' as const };
         const file = b.files[i];
-        return { progress: p, ...(file ? { file } : {}), ...(requestedName ? { requestedName } : {}) };
+        const delimiter = b.delimiters[i];
+        return { progress: p, ...(file ? { file } : {}), ...(requestedName ? { requestedName } : {}), ...(delimiter ? { delimiter } : {}) };
       }),
     };
   };
@@ -68,7 +72,7 @@ export function createImportStore(importer: Importer, onSettled?: (batch: Import
       const id = next++;
       const { handles, progress } = importer.import(reqs);
       const off = progress.subscribe(publish);
-      const b: Batch = { files: reqs.map((r) => r.file), names: reqs.map((r) => r.requestedName), handles, progress, off, settled: false };
+      const b: Batch = { files: reqs.map((r) => r.file), names: reqs.map((r) => r.requestedName), delimiters: reqs.map((r) => r.delimiter), handles, progress, off, settled: false };
       batches.set(id, b);
       publish();
       void Promise.all(handles.map((h) => h.result)).then(() => {
