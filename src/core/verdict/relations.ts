@@ -2,10 +2,11 @@
 // analysis transaction from the live catalog. Frontend metadata (the dataset registry) is used
 // only to label the origin of an eligible table; it never makes a relation eligible.
 //
-// A name must resolve, case-insensitively and across every attached database and schema
-// (including internal objects), to exactly one catalog object, which must be a table without
-// generated columns, either temporary or in the current database and schema. Views, ambiguous
-// names, tables elsewhere and replacement scans are refused.
+// A name must resolve, case-insensitively, to exactly one catalog object among the temporary
+// objects and those of the current database and schema, which must be a table without generated
+// columns. Views, ambiguous names, missing tables and replacement scans are refused. Folders
+// (P-136) are schemas: the active folder is the current schema, and the same name in another
+// folder is not visible to the query (the folder guard refuses naming it), so it is not counted.
 import { FREE } from './budget';
 import { ProbeRunner, quoteIdent, sqlText } from './probes';
 import type { TableRefIR } from './recognise';
@@ -24,8 +25,8 @@ export type OriginLookup = (identity: { database: string; schema: string; oid: s
 
 export async function resolveRelation(run: ProbeRunner, ref: TableRefIR, current: { database: string; schema: string }, origin: OriginLookup): Promise<RelationOutcome> {
   const rows = await run.query('relations', FREE,
-    `SELECT 'table', database_name::VARCHAR, schema_name::VARCHAR, table_name::VARCHAR, table_oid::VARCHAR, temporary::VARCHAR, (coalesce(sql, '') ILIKE '%GENERATED%')::VARCHAR FROM duckdb_tables() WHERE lower(table_name) = lower(${sqlText(ref.name)})
-UNION ALL SELECT 'view', database_name::VARCHAR, schema_name::VARCHAR, view_name::VARCHAR, view_oid::VARCHAR, temporary::VARCHAR, 'false' FROM duckdb_views() WHERE lower(view_name) = lower(${sqlText(ref.name)})`,
+    `SELECT 'table', database_name::VARCHAR, schema_name::VARCHAR, table_name::VARCHAR, table_oid::VARCHAR, temporary::VARCHAR, (coalesce(sql, '') ILIKE '%GENERATED%')::VARCHAR FROM duckdb_tables() WHERE lower(table_name) = lower(${sqlText(ref.name)}) AND (temporary OR (database_name = ${sqlText(current.database)} AND schema_name = ${sqlText(current.schema)})) AND (temporary OR (database_name = ${sqlText(current.database)} AND schema_name = ${sqlText(current.schema)}))
+UNION ALL SELECT 'view', database_name::VARCHAR, schema_name::VARCHAR, view_name::VARCHAR, view_oid::VARCHAR, temporary::VARCHAR, 'false' FROM duckdb_views() WHERE lower(view_name) = lower(${sqlText(ref.name)}) AND (temporary OR (database_name = ${sqlText(current.database)} AND schema_name = ${sqlText(current.schema)})) AND (temporary OR (database_name = ${sqlText(current.database)} AND schema_name = ${sqlText(current.schema)}))`,
     { columns: 7, maxRows: 64 });
   if (rows.length === 0) return { ok: false, reason: `${ref.name} is not a table in the catalog (a file reference, replacement scan or missing table); only stable managed tables are analysed` };
   if (rows.length > 1) return { ok: false, reason: `the name ${ref.name} matches ${rows.length} catalog objects (${rows.map((r) => `${r[0]} ${r[1]}.${r[2]}`).join(', ')}), so which one the query reads is ambiguous` };

@@ -5,4 +5,4 @@
 export const SOURCE_URL = 'https://github.com/Yuvakunaal/queryverdict';
 
 /** The released version shown in the landing footer; a unit test keeps it equal to package.json. */
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';

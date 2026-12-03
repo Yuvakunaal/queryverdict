@@ -32,11 +32,20 @@ export interface MergeInput {
   /** Current engine generation (null when no verified engine is running). */
   readonly generation: Generation | null;
   readonly epoch: DataEpoch;
+  /**
+   * The active folder (P-136). Only its tables (and its tracked imports) are datasets; tables in
+   * other folders are listed by folder in the Explorer but are not usable until activated.
+   * Defaults to the catalog's current schema.
+   */
+  readonly folder?: string;
 }
 
-export function mergeCatalog({ catalog, tracked, generation, epoch }: MergeInput): DatasetEntry[] {
+export function mergeCatalog({ catalog, tracked: allTracked, generation, epoch, folder: requested }: MergeInput): DatasetEntry[] {
   const entries: DatasetEntry[] = [];
-  const objects = (catalog?.objects ?? []).filter((o) => !lower(o.name).startsWith(INTERNAL_PREFIX));
+  const folder = requested ?? catalog?.currentSchema ?? 'main';
+  const inFolder = (o: CatalogObject) => o.temporary || (!!catalog && o.database === catalog.currentDatabase && o.schema === folder);
+  const objects = (catalog?.objects ?? []).filter((o) => !lower(o.name).startsWith(INTERNAL_PREFIX) && inFolder(o));
+  const tracked = allTracked.filter((t) => t.identity.schema === folder);
   const byName = new Map<string, CatalogObject[]>();
   for (const o of objects) byName.set(lower(o.name), [...(byName.get(lower(o.name)) ?? []), o]);
   const claimed = new Set<CatalogObject>();

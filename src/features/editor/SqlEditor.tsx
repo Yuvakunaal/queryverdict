@@ -19,7 +19,9 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands';
 import { Annotation, Compartment, EditorSelection, EditorState, Prec, RangeSet, RangeSetBuilder, StateField } from '@codemirror/state';
 import { drawSelection, EditorView, GutterMarker, gutterLineClass, highlightActiveLineGutter, keymap, lineNumbers, placeholder, type Command } from '@codemirror/view';
-import { editorAppearance } from './editorTheme';
+import { editorAppearance, editorFontSizeStyle } from './editorTheme';
+import { useSettings } from '../settings/context';
+import { DEFAULTS } from '../../stores/settingsStore';
 import { closeCompletion, completionKeymap } from '@codemirror/autocomplete';
 import { sqlCompletion, type SchemaTable } from './completion';
 import { minimalChange } from './textDiff';
@@ -143,7 +145,8 @@ function cursorOf(state: EditorState): CursorPosition {
  * Suggestions while typing (P-131): the session's table names, columns of the tables the query
  * names (with aliases resolved by the SQL language package), and DuckDB SQL keywords in upper
  * case. The list opens as you type; Enter or a click inserts the choice, Escape closes it. Tab is
- * never captured (it still leaves the editor, P-088).
+ * never captured (it still leaves the editor, P-088). Settings → Editor can turn suggestions off,
+ * suggest keywords in lower case, hide line numbers and change the font size (all applied live).
  */
 export function SqlEditor(props: SqlEditorProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -159,11 +162,20 @@ export function SqlEditor(props: SqlEditorProps) {
   const readOnlyC = useRef(new Compartment());
   const attrsC = useRef(new Compartment());
   const completeC = useRef(new Compartment());
+  // Settings → Editor (v1.1): font size, line numbers, suggestions and keyword case, applied live.
+  const settings = useSettings();
+  const prefs = useRef(settings);
+  useLayoutEffect(() => {
+    prefs.current = settings;
+  });
+  const gutterC = useRef(new Compartment());
+  const sizeC = useRef(new Compartment());
 
   useEffect(() => {
     const parent = host.current;
     if (!parent) return;
     const p = latest.current;
+    const s = prefs.current;
     const actions = Prec.highest(
       keymap.of([
         // Running closes an open suggestion list first, so it never covers the editor afterwards.
@@ -179,14 +191,15 @@ export function SqlEditor(props: SqlEditorProps) {
         doc: p.value,
         extensions: [
           actions,
-          lineNumbers(),
+          gutterC.current.of(s.lineNumbers ? lineNumbers() : []),
           currentStatement,
           highlightActiveLineGutter(),
           history(),
           drawSelection(),
-          completeC.current.of(sqlCompletion(p.schema ?? [])),
+          completeC.current.of(sqlCompletion(p.schema ?? [], { enabled: s.suggestions, keywordCase: s.keywordCase })),
           keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap]),
           editorAppearance(),
+          sizeC.current.of(EditorView.editorAttributes.of(editorFontSizeStyle(s.editorFontSize, DEFAULTS.editorFontSize))),
           ...(p.placeholderText ? [placeholder(p.placeholderText)] : []),
           wrapC.current.of(p.wrap ? EditorView.lineWrapping : []),
           readOnlyC.current.of(EditorState.readOnly.of(p.readOnly === true)),
@@ -225,9 +238,19 @@ export function SqlEditor(props: SqlEditorProps) {
     view.current?.dispatch({ effects: wrapC.current.reconfigure(props.wrap ? EditorView.lineWrapping : []) });
   }, [props.wrap]);
 
+  const { suggestions, keywordCase, lineNumbers: showLineNumbers, editorFontSize } = settings;
   useEffect(() => {
-    view.current?.dispatch({ effects: completeC.current.reconfigure(sqlCompletion(props.schema ?? [])) });
-  }, [props.schema]);
+    view.current?.dispatch({ effects: completeC.current.reconfigure(sqlCompletion(props.schema ?? [], { enabled: suggestions, keywordCase })) });
+  }, [props.schema, suggestions, keywordCase]);
+
+  useEffect(() => {
+    view.current?.dispatch({
+      effects: [
+        gutterC.current.reconfigure(showLineNumbers ? lineNumbers() : []),
+        sizeC.current.reconfigure(EditorView.editorAttributes.of(editorFontSizeStyle(editorFontSize, DEFAULTS.editorFontSize))),
+      ],
+    });
+  }, [showLineNumbers, editorFontSize]);
 
   const { readOnly, ariaLabel, describedBy, contentId } = props;
   useEffect(() => {

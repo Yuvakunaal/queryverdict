@@ -196,6 +196,11 @@ class LeaseImpl implements Lease {
     await this.call((i) => i.dropFile(name), false);
     this.removeDeferred((d) => d.kind === 'drop-file' && d.name === name);
   }
+
+  /** Reads a file the engine wrote under the local directory (CaseLink snapshots, P-139). */
+  readFile(name: string): Promise<Uint8Array> {
+    return this.call((i) => i.readFile(name), false);
+  }
 }
 
 export class EngineSession {
@@ -210,6 +215,16 @@ export class EngineSession {
   private _state: SessionState = { kind: 'idle' };
   private _generation = 0;
   private _epoch = 0;
+  /**
+   * Folders (P-136): DuckDB schemas of the in-memory database. Every operation starts on the
+   * ACTIVE folder (`USE`), so every module and every user statement resolves unqualified names in
+   * that folder only; the folders themselves are re-created after an engine restart. The Default
+   * folder is its own schema (DEFAULT_SCHEMA): `main` stays empty, because DuckDB falls back to it
+   * for unqualified names whatever the search path says.
+   */
+  private folders: { readonly active: string; readonly all: readonly string[] } | null = null;
+  /** The folder state already applied to the current engine (generation, active, all). */
+  private appliedFolders: string | null = null;
   private _info: BootInfo | null = null;
 
   constructor(private readonly opts: SessionOptions) {
@@ -433,6 +448,7 @@ export class EngineSession {
     this.emit({ type: 'operation', id: rec.id, kind: rec.kind, phase: 'active', ...(rec.label ? { label: rec.label } : {}) });
     rec.runTimer = setTimeout(() => this.cancelRec(rec, 'deadline'), rec.bounds.runMs);
     Promise.resolve()
+      .then(() => this.applyFolders(lease))
       .then(() => rec.body(lease))
       .then(
         (value) => this.complete(rec, { status: 'ok' }, value),
@@ -589,6 +605,46 @@ export class EngineSession {
     if (this.disposed) throw new PolicyError('The session has been disposed');
     this.invalidate(reason);
     await this.recovering;
+  }
+
+  /** The active folder and every folder that must exist (P-136); applied before the next operation. */
+  setFolders(active: string, all: readonly string[]): void {
+    this.folders = { active, all: [...all] };
+    this.appliedFolders = null;
+  }
+
+  /** Forgets that the folder state was applied, so the next operation applies it again. */
+  invalidateFolders(): void {
+    this.appliedFolders = null;
+  }
+
+  /** The folder context for checking user SQL (P-136), or null when folders are not managed. */
+  folderContext(): { readonly active: string; readonly folders: readonly string[] } | null {
+    return this.folders ? { active: this.folders.active, folders: [...this.folders.all] } : null;
+  }
+
+  /** The active folder; `main` (Default) until folders are configured. */
+  get activeFolder(): string {
+    return this.folders?.active ?? 'main';
+  }
+
+  /**
+   * Makes the engine match the folder state: every folder exists, the active one is the current
+   * schema (verified). Runs at the start of an operation, on its lease, only when the state or
+   * the engine generation changed. A failure fails the operation: nothing runs in the wrong folder.
+   */
+  private async applyFolders(lease: LeaseImpl): Promise<void> {
+    if (!this.folders) return; // folders not managed (engine-level tests)
+    const { active, all } = this.folders;
+    const key = `${this._generation}|${active}|${all.join('\u0000')}`;
+    if (this.appliedFolders === key) return;
+    const ident = (n: string) => `"${n.replaceAll('"', '""')}"`;
+    for (const f of all) if (f !== 'main') await lease.query(`CREATE SCHEMA IF NOT EXISTS ${ident(f)}`, { maxRows: 1 });
+    if (active !== 'main' && !all.includes(active)) await lease.query(`CREATE SCHEMA IF NOT EXISTS ${ident(active)}`, { maxRows: 1 });
+    await lease.query(`USE ${ident(active)}`, { maxRows: 1 });
+    const [row] = await lease.query('SELECT current_schema()::VARCHAR', { columns: 1, maxRows: 1, exactRows: 1 });
+    if (row?.[0] !== active) throw new PolicyError(`The folder ${active} could not be made active (current schema: ${row?.[0] ?? 'unknown'}).`);
+    this.appliedFolders = key;
   }
 
   /** Records that data visible to diagnostics may have changed (docs/ARCHITECTURE.md §9). */

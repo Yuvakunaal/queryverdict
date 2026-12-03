@@ -1,4 +1,5 @@
 // Keeping imported datasets across reloads (P-129, maintainer decision 2026-11-28; opt-in, off by
+import { DEFAULT_SCHEMA } from '../core/query/folderGuard';
 // default). While "Keep imported datasets in this browser" is on, a copy of each imported file's
 // bytes is written to the browser's private file storage (the Origin Private File System, OPFS:
 // local to this site and browser, never uploaded). After a reload the copies are imported again
@@ -8,7 +9,8 @@
 // query, so restored SQL is not replaced). Engine restarts within the tab are unaffected (they use
 // the File the tab already holds). Nothing here runs user SQL.
 import { createStore, type Store } from './createStore';
-import type { DatasetEntry, DatasetFormat, DatasetRegistry } from '../core/datasets/types';
+import type { DatasetEntry, DatasetFormat, DatasetRegistry, PastedDelimiter } from '../core/datasets/types';
+import { isPastedDelimiter } from '../core/datasets/importer';
 import type { FileImporter } from '../core/datasets/importer';
 import type { EngineSession } from '../core/engine/session';
 import type { WorksheetStorage } from './worksheetStore';
@@ -20,6 +22,10 @@ const DIR = 'queryverdict-datasets';
 
 export interface KeptDataset {
   readonly relation: string;
+  /** The folder (schema) it belongs to (P-136); Default for copies kept before folders. */
+  readonly folder: string;
+  /** The separator of pasted semicolon- or pipe-separated text (v1.1.0), so a restore reads it the same way. */
+  readonly delimiter?: PastedDelimiter;
   readonly fileName: string;
   readonly format: DatasetFormat;
   readonly bytes: number;
@@ -70,7 +76,11 @@ const readJson = <T,>(storage: WorksheetStorage | null, key: string, fallback: T
 const FORMATS: readonly DatasetFormat[] = ['csv', 'tsv', 'json', 'ndjson', 'parquet'];
 function validManifest(v: unknown): KeptDataset[] {
   if (!Array.isArray(v)) return [];
-  return v.filter((k): k is KeptDataset => !!k && typeof k === 'object' && typeof k.relation === 'string' && typeof k.fileName === 'string' && typeof k.stored === 'string' && typeof k.bytes === 'number' && FORMATS.includes(k.format) && /^[A-Za-z0-9_.-]+$/.test(k.stored));
+  return v
+    .filter((k): k is KeptDataset => !!k && typeof k === 'object' && typeof k.relation === 'string' && typeof k.fileName === 'string' && typeof k.stored === 'string' && typeof k.bytes === 'number' && FORMATS.includes(k.format) && /^[A-Za-z0-9_.-]+$/.test(k.stored))
+    .map((k) => ({ ...k, folder: typeof k.folder === 'string' && k.folder && k.folder !== 'main' ? k.folder : DEFAULT_SCHEMA }))
+    // A delimiter must be one the importer accepts; anything else makes the copy invalid (never read as comma CSV).
+    .filter((k) => k.delimiter === undefined || isPastedDelimiter(k.delimiter));
 }
 
 export interface KeeperDeps {
@@ -108,16 +118,17 @@ export function createDatasetKeeper(deps: KeeperDeps): DatasetKeeper {
   let busy: Promise<void> = Promise.resolve();
   const serial = (f: () => Promise<void>) => (busy = busy.then(f, f));
 
-  const copy = (relation: string) =>
+  const same = (k: KeptDataset, folder: string, relation: string) => k.folder.toLowerCase() === folder.toLowerCase() && k.relation.toLowerCase() === relation.toLowerCase();
+  const copy = (relation: string, folder: string) =>
     serial(async () => {
       const s = store.getSnapshot();
-      if (!s.enabled || s.kept.some((k) => k.relation.toLowerCase() === relation.toLowerCase())) return;
-      const f = deps.registry.fileOf(relation);
+      if (!s.enabled || s.kept.some((k) => same(k, folder, relation))) return;
+      const f = deps.registry.fileOf(relation, folder);
       if (!f || f.origin !== 'imported') return;
       try {
         const d = await dir();
         if (!d) return;
-        const stored = `${relation.replace(/[^A-Za-z0-9_-]/g, '_')}-${Date.now().toString(36)}.${f.format}`;
+        const stored = `${folder.replace(/[^A-Za-z0-9_-]/g, '_')}--${relation.replace(/[^A-Za-z0-9_-]/g, '_')}-${Date.now().toString(36)}.${f.format}`;
         const handle = await d.getFileHandle(stored, { create: true });
         const w = await (handle as FileSystemFileHandle & { createWritable(): Promise<FileSystemWritableFileStream> }).createWritable();
         await w.write(f.file);
@@ -126,15 +137,15 @@ export function createDatasetKeeper(deps: KeeperDeps): DatasetKeeper {
           await d.removeEntry(stored).catch(() => undefined);
           return;
         }
-        saveManifest([...store.getSnapshot().kept, { relation, fileName: f.file.name, format: f.format, bytes: f.file.size, stored }]);
+        saveManifest([...store.getSnapshot().kept, { relation, folder, fileName: f.file.name, format: f.format, bytes: f.file.size, stored, ...(f.delimiter ? { delimiter: f.delimiter } : {}) }]);
       } catch (e) {
         patch({ problem: `Could not keep a copy of ${relation}: ${e instanceof Error ? e.message : String(e)}. It stays in this tab only.` });
       }
     });
 
-  const drop = (relation: string) =>
+  const drop = (folder: string, relation: string) =>
     serial(async () => {
-      const k = store.getSnapshot().kept.find((x) => x.relation.toLowerCase() === relation.toLowerCase());
+      const k = store.getSnapshot().kept.find((x) => same(x, folder, relation));
       if (!k) return;
       saveManifest(store.getSnapshot().kept.filter((x) => x !== k));
       try {
@@ -162,11 +173,17 @@ export function createDatasetKeeper(deps: KeeperDeps): DatasetKeeper {
       let ok = 0;
       const failed: string[] = [];
       const kept: KeptDataset[] = [];
+      const folders = deps.session.folderContext()?.folders ?? [DEFAULT_SCHEMA];
       for (const k of s.kept) {
+        // A copy whose folder no longer exists is deleted, never restored somewhere else (P-136).
+        if (!folders.some((f) => f.toLowerCase() === k.folder.toLowerCase())) {
+          await d?.removeEntry(k.stored).catch(() => undefined);
+          continue;
+        }
         try {
           if (!d) throw new Error('private file storage unavailable');
           const file = new File([await (await d.getFileHandle(k.stored)).getFile()], k.fileName);
-          const r = await deps.importer.run(file, k.format, k.relation, undefined, 'imported').result;
+          const r = await deps.importer.run(file, k.format, k.relation, undefined, 'imported', k.folder, k.delimiter).result;
           if (r.terminal.status !== 'ok') throw new Error(r.terminal.status === 'error' ? r.terminal.message : r.terminal.status === 'refused' ? r.terminal.reason : r.terminal.status);
           ok++;
           kept.push(k);
@@ -182,15 +199,25 @@ export function createDatasetKeeper(deps: KeeperDeps): DatasetKeeper {
     });
 
   // Follow the registry: copy new imports, drop copies of removed datasets, track the demo.
+  // Presence is judged over EVERY folder (P-136): switching folders hides tables, it removes none.
+  const keyOf = (folder: string, relation: string) => `${folder.toLowerCase()}\u0000${relation.toLowerCase()}`;
   let listed = new Set<string>();
   let demoListed = false;
   let restored = false;
   const onRegistry = () => {
     const entries: readonly DatasetEntry[] = deps.registry.getSnapshot();
     if (!restored) return; // nothing to compare before the restore ran
-    const now = new Set(entries.map((e) => e.relation.toLowerCase()));
-    for (const e of entries) if (e.origin === 'imported' && e.state === 'ready') void copy(e.relation);
-    for (const r of listed) if (!now.has(r)) void drop(r);
+    const folders = deps.registry.folders();
+    if (!folders.length) return; // no live catalog: nothing is known, so nothing is dropped
+    const active = folders.find((f) => f.active)?.schema ?? DEFAULT_SCHEMA;
+    const now = new Set<string>();
+    for (const f of folders) for (const t of f.tables) now.add(keyOf(f.schema, t.name));
+    for (const e of entries) now.add(keyOf(active, e.relation)); // includes tables waiting to be re-imported
+    for (const e of entries) if (e.origin === 'imported' && e.state === 'ready') void copy(e.relation, active);
+    for (const k of listed) if (!now.has(k)) {
+      const [folder = DEFAULT_SCHEMA, relation = ''] = k.split('\u0000');
+      void drop(folder, relation);
+    }
     listed = now;
     const demo = entries.some((e) => e.origin === 'demo');
     try {
@@ -228,7 +255,7 @@ export function createDatasetKeeper(deps: KeeperDeps): DatasetKeeper {
         // ignore
       }
       if (on) {
-        for (const e of deps.registry.getSnapshot()) if (e.origin === 'imported' && e.state === 'ready') void copy(e.relation);
+        for (const e of deps.registry.getSnapshot()) if (e.origin === 'imported' && e.state === 'ready') void copy(e.relation, e.identity?.schema ?? DEFAULT_SCHEMA);
         await busy;
       } else {
         await clearAll();

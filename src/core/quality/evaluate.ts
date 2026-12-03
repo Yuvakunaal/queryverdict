@@ -166,12 +166,16 @@ const settled = (r: RuleResult): RuleEvaluation => ({ id: null, result: Promise.
  * Evaluates one rule against the listed datasets. Never throws; the result promise never rejects.
  * The caller decides when to call it (an explicit user action only).
  */
-export function evaluateRule(session: QualitySession, rule: QualityRule, datasets: readonly DatasetEntry[], profile: ReleaseProfile): RuleEvaluation {
+/** `folder`: the active folder and its display name (P-136); a rule of another folder is not checked. */
+export function evaluateRule(session: QualitySession, rule: QualityRule, datasets: readonly DatasetEntry[], profile: ReleaseProfile, folder?: { readonly active: string; label(name: string): string }): RuleEvaluation {
   const base = { ruleId: rule.id, checkKey: ruleCheckKey(rule) };
   const notChecked = (reason: NotCheckedReason, message: string, sql: readonly string[], stamp: QualityStamp | null = null): NotCheckedResult => ({ ...base, status: 'not-checked', reason, message, sql, stamp });
 
   const errors = validateRule(rule);
   if (hasErrors(errors)) return settled(notChecked('invalid-rule', `This rule is not valid: ${Object.values(errors).join(' ')}`, []));
+  if (folder && rule.folder && rule.folder !== folder.active) {
+    return settled(notChecked('table-missing', `${rule.dataset} is in the folder ${folder.label(rule.folder)}. Activate ${folder.label(rule.folder)} to check this rule.`, []));
+  }
   const resolved = resolveDataset(rule.dataset, datasets);
   if ('missing' in resolved) return settled(notChecked('table-missing', resolved.missing, []));
   const ref = resolved.ref;

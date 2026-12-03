@@ -125,14 +125,15 @@ test.describe('Verdict budget gate (real engine)', () => {
     await open(page);
     const r = await page.evaluate(async () => {
       const V = window.__qvHarness!.verdict!;
-      // 65 tables named t (main plus 64 schemas): the relation probe declares at most 64 rows.
-      await V.exec('CREATE OR REPLACE TABLE t (k INTEGER)');
-      for (let i = 0; i < 64; i++) await V.exec(`CREATE SCHEMA IF NOT EXISTS s${i}`, `CREATE OR REPLACE TABLE s${i}.t (k INTEGER)`);
+      // A table with 10,001 columns: the column probe declares at most 10,000 rows. (Name lookup is
+      // scoped to the current schema since folders, P-136, so it can no longer be overflowed with
+      // same-named tables in other schemas, which this test used before.)
+      await V.exec(`CREATE OR REPLACE TABLE t AS SELECT 1 AS k, ${Array.from({ length: 10_000 }, (_, i) => `0 AS c${i}`).join(', ')}`);
       await V.table('r', [['k', 'INTEGER']], [[1]]);
       return { a: await V.analyze('SELECT * FROM t JOIN r ON t.k = r.k'), left: await V.leftovers(), tx: await V.noOpenTransaction() };
     });
     expect(r.a.report).toMatchObject({ status: 'diagnostic-failed', authoritative: false, join: null });
-    expect(r.a.report.findings[0]?.message).toMatch(/truncated results are not used|exceeds 64 rows/);
+    expect(r.a.report.findings[0]?.message).toMatch(/truncated results are not used|exceeds \d+ rows/);
     expect(r.a.statements.filter((s) => GROUPING.test(s) || PAIR.test(s))).toEqual([]);
     expect([r.left, r.tx]).toEqual([[], true]);
   });

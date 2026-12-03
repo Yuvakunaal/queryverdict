@@ -42,6 +42,11 @@ export interface EngineRuntime {
   /** Engine recovery and start failures, and what they cost (M10). */
   readonly recovery: RecoveryStore;
   readonly profile: ReleaseProfile;
+  /**
+   * Rows Run SQL loads (Settings → Results, v1.1): the next run reads at most this many, never more
+   * than `profile.results.maxRows`. Returns the limit in effect.
+   */
+  setResultRows(rows: number): number;
   /** Starts (or retries) the engine; failures are reflected in the engine store, never thrown. */
   start(): void;
   /** Ends the session and removes every listener this runtime added (M10, Codex). */
@@ -65,7 +70,16 @@ export function createEngineRuntime(profile: ReleaseProfile, driver: EngineDrive
     announcer.announce(`Import finished: ${parts.join(', ')}.`);
   });
   const preview = createPreviewStore(session, profile);
-  const queries = createQueryStore(session, profile, announcer);
+  // Run SQL's row limit (Settings → Results): only `results.maxRows` differs from the release
+  // profile, and only downwards; the result's own limits then say which limit applied (v1.1).
+  let resultRows = profile.results.maxRows;
+  const queryProfile: ReleaseProfile = {
+    ...profile,
+    get results() {
+      return resultRows < profile.results.maxRows ? { ...profile.results, maxRows: resultRows } : profile.results;
+    },
+  };
+  const queries = createQueryStore(session, queryProfile, announcer);
   // Analyze from the workspace: the same M08 service on the same session queue, with a sink that
   // lets only the latest request publish (analysisStore.ts).
   const analyses = createAnalysisStore({ session, reports, announcer, describe: announcementFor, service: (sink) => createVerdict({ session, profile, sink, origin }) });
@@ -89,6 +103,10 @@ export function createEngineRuntime(profile: ReleaseProfile, driver: EngineDrive
     expectations,
     recovery,
     profile,
+    setResultRows(rows) {
+      resultRows = Number.isInteger(rows) && rows > 0 ? Math.min(rows, profile.results.maxRows) : profile.results.maxRows;
+      return resultRows;
+    },
     dispose() {
       stopVisibility();
       // End the session first, so every store records the final settlements; then detach them.

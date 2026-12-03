@@ -156,6 +156,9 @@ class FaultyInstance implements EngineInstance {
   dropFile(name: string) {
     return this.inner.dropFile(name).then(() => void registeredFiles.delete(name));
   }
+  readFile(name: string) {
+    return this.inner.readFile(name);
+  }
   terminate() {
     // The worker and everything registered with it are gone.
     for (const w of this.holding.splice(0)) w.interrupt();

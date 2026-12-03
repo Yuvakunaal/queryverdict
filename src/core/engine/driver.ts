@@ -21,6 +21,8 @@ export interface EngineInstance {
   prepareCheck(sql: string): Promise<void>;
   registerFile(name: string, file: File): Promise<void>;
   dropFile(name: string): Promise<void>;
+  /** Reads a file the engine wrote in its virtual file system (CaseLink snapshots, P-139). */
+  readFile(name: string): Promise<Uint8Array>;
   /** Terminates the worker synchronously. Pending calls never resolve afterwards. */
   terminate(): void;
 }

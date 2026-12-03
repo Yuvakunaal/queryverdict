@@ -1,6 +1,7 @@
 // Catalog-reconciled dataset registry (docs/ARCHITECTURE.md §10.4, QV-ENG-011). The inventory is
 // recomputed from the live engine catalog after every data-epoch change and engine recovery; the
 // registry only remembers which tables it imported (and their File, for re-import). Nothing is
+import { DEFAULT_SCHEMA } from '../query/folderGuard';
 // persisted and lost tables are never restored automatically.
 import { RefusedError } from '../util/errors';
 import { createStore } from '../util/store';
@@ -12,12 +13,16 @@ import { FileImporter, type ImportRecorder } from './importer';
 import { quoteIdent } from './naming';
 import { mergeCatalog } from './reconcile';
 import { beginOwnTransaction } from './transaction';
-import type { CatalogColumn, CatalogObject, CatalogSnapshot, DatasetEntry, DatasetFormat, DatasetRegistry, FileOrigin, TrackedImport } from './types';
+import type { CatalogColumn, CatalogObject, CatalogSnapshot, DatasetEntry, DatasetFormat, DatasetRegistry, FileOrigin, FolderSummary, PastedDelimiter, TrackedImport } from './types';
 
 const OBJECTS_SQL = `SELECT 'table'::VARCHAR, database_name::VARCHAR, schema_name::VARCHAR, table_name::VARCHAR, table_oid::VARCHAR, temporary::VARCHAR, (coalesce(sql, '') ILIKE '%GENERATED%')::VARCHAR FROM duckdb_tables() WHERE NOT internal
 UNION ALL SELECT 'view', database_name::VARCHAR, schema_name::VARCHAR, view_name::VARCHAR, view_oid::VARCHAR, temporary::VARCHAR, 'false' FROM duckdb_views() WHERE NOT internal`;
 const COLUMNS_SQL = `SELECT database_name::VARCHAR, schema_name::VARCHAR, table_name::VARCHAR, column_name::VARCHAR, data_type::VARCHAR, is_nullable::VARCHAR FROM duckdb_columns() WHERE NOT internal ORDER BY database_name, schema_name, table_name, column_index`;
 const CURRENT_SQL = 'SELECT current_database()::VARCHAR, current_schema()::VARCHAR';
+/** Folders (P-136): the schemas of the in-memory database, without DuckDB's own. */
+const SCHEMAS_SQL = `SELECT schema_name::VARCHAR FROM duckdb_schemas() WHERE database_name = current_database() AND NOT internal AND schema_name NOT IN ('information_schema', 'pg_catalog') ORDER BY 1`;
+/** Imports are kept per folder: the same table name can exist in several folders (P-136). */
+const keyOf = (schema: string, relation: string) => `${schema.toLowerCase()}\u0000${relation.toLowerCase()}`;
 const MAX_OBJECTS = 10_000;
 const MAX_COLUMNS = 100_000;
 
@@ -60,12 +65,35 @@ class Registry implements DatasetRegistry, ImportRecorder {
   /** Recomputes entries from a catalog snapshot (null: engine unavailable) and the tracked imports. */
   private publish(catalog: CatalogSnapshot | null) {
     this.catalog = catalog;
-    this.store.set(mergeCatalog({ catalog, tracked: [...this.tracked.values()], generation: this.session.generation, epoch: this.session.epoch }));
+    this.store.set(mergeCatalog({ catalog, tracked: [...this.tracked.values()], generation: this.session.generation, epoch: this.session.epoch, folder: this.session.activeFolder }));
   }
 
-  fileOf(relation: string): { readonly file: File; readonly format: DatasetFormat; readonly origin: FileOrigin } | null {
-    const t = this.tracked.get(relation.toLowerCase());
-    return t ? { file: t.file, format: t.source.format, origin: t.origin ?? 'imported' } : null;
+  fileOf(relation: string, folder = this.session.activeFolder): { readonly file: File; readonly format: DatasetFormat; readonly origin: FileOrigin; readonly delimiter?: PastedDelimiter } | null {
+    const t = this.tracked.get(keyOf(folder, relation));
+    return t ? { file: t.file, format: t.source.format, origin: t.origin ?? 'imported', ...(t.source.delimiter ? { delimiter: t.source.delimiter } : {}) } : null;
+  }
+
+  folders(): readonly FolderSummary[] {
+    const c = this.catalog;
+    // No live catalog (engine starting, recovering or failed): nothing is known, so nothing is
+    // listed; callers must not read an empty list as "every table was removed".
+    if (!c) return [];
+    const active = this.session.activeFolder;
+    const names = new Set<string>([DEFAULT_SCHEMA, ...(c?.schemas ?? []).filter((x) => x !== 'main' && !x.startsWith('__qv')), active]);
+    return [...names]
+      .sort((a, b) => (a === DEFAULT_SCHEMA ? -1 : b === DEFAULT_SCHEMA ? 1 : a.localeCompare(b)))
+      .map((schema) => ({
+        schema,
+        active: schema === active,
+        tables: (c?.objects ?? [])
+          .filter((o) => !o.temporary && o.database === c?.currentDatabase && o.schema === schema && !o.name.toLowerCase().startsWith('__qv_'))
+          .map((o) => {
+            const t = this.tracked.get(keyOf(schema, o.name));
+            const tracked = t && t.identity.oid === o.oid && t.generation === this.session.generation;
+            return { name: o.name, kind: o.kind, origin: tracked ? (t.origin ?? 'imported') : ('sql' as const), ...(tracked && t.rowCountEpoch === this.session.epoch ? { rowCount: t.rowCount } : {}) };
+          })
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      }));
   }
 
   importedBytes(): number {
@@ -83,7 +111,7 @@ class Registry implements DatasetRegistry, ImportRecorder {
         if (other.generation === t.generation && other.rowCountEpoch === t.epochBefore) this.tracked.set(k, { ...other, rowCountEpoch: t.rowCountEpoch });
       }
     }
-    this.tracked.set(t.relation.toLowerCase(), t);
+    this.tracked.set(keyOf(t.identity.schema, t.relation), t);
     await this.reconcile();
     // If the catalog could not be read (engine replaced meanwhile), report what was imported
     // without claiming eligibility; the next reconcile corrects the inventory.
@@ -121,9 +149,11 @@ class Registry implements DatasetRegistry, ImportRecorder {
       const [current] = await l.query(CURRENT_SQL, { columns: 2, maxRows: 1, exactRows: 1 });
       const objects = await l.query(OBJECTS_SQL, { columns: 7, maxRows: MAX_OBJECTS });
       const columns = await l.query(COLUMNS_SQL, { columns: 6, maxRows: MAX_COLUMNS });
+      const schemas = await l.query(SCHEMAS_SQL, { columns: 1, maxRows: MAX_OBJECTS });
       const snapshot: CatalogSnapshot = {
         currentDatabase: current?.[0] ?? '',
         currentSchema: current?.[1] ?? '',
+        schemas: schemas.map((r) => r[0] ?? '').filter(Boolean),
         objects: objects.map((r): CatalogObject => ({ kind: r[0] === 'view' ? 'view' : 'table', database: r[1] ?? '', schema: r[2] ?? '', name: r[3] ?? '', oid: r[4] ?? '', temporary: r[5] === 'true', generated: r[6] === 'true' })),
         columns: columns.map((r): CatalogColumn => ({ database: r[0] ?? '', schema: r[1] ?? '', relation: r[2] ?? '', name: r[3] ?? '', type: r[4] ?? '', nullable: decodeNullable(r[5]) })),
       };
@@ -141,14 +171,14 @@ class Registry implements DatasetRegistry, ImportRecorder {
   }
 
   remove(relation: string, target?: RemoveTarget): OperationHandle<void> {
-    const key = relation.toLowerCase();
-    const matches = this.getSnapshot().filter((e) => e.relation.toLowerCase() === key && (!target || (e.origin === target.origin && e.identity?.database === target.database && e.identity?.schema === target.schema && e.identity?.oid === target.oid)));
+    const lowerName = relation.toLowerCase();
+    const matches = this.getSnapshot().filter((e) => e.relation.toLowerCase() === lowerName && (!target || (e.origin === target.origin && e.identity?.database === target.database && e.identity?.schema === target.schema && e.identity?.oid === target.oid)));
     if (!matches.length) return settled({ terminal: { status: 'refused', reason: `No dataset named "${relation}" matches the selection. It may have been removed or replaced; refresh the list.` }, generation: null });
     if (matches.length > 1) return settled({ terminal: { status: 'refused', reason: `More than one dataset is named "${relation}"; choose the exact one to remove.` }, generation: null });
     const entry = matches[0] as DatasetEntry;
     const forget = () => {
       // Only a file-imported entry (the user's or the demo's) owns the import record (a SQL table can share its name).
-      if (entry.origin !== 'sql') this.tracked.delete(key);
+      if (entry.origin !== 'sql') this.tracked.delete(keyOf(entry.identity?.schema ?? this.session.activeFolder, entry.relation));
       this.publish(this.catalog);
     };
     if (entry.state !== 'ready' && entry.state !== 'changed') {
@@ -183,10 +213,38 @@ class Registry implements DatasetRegistry, ImportRecorder {
     return { id: h.id, kind: h.kind, get generation() { return h.generation; }, result, cancel: () => h.cancel() };
   }
 
+  /**
+   * Deletes a folder (P-136): its schema and every table in it, in one transaction. Never the
+   * Default folder. The imports recorded for it are forgotten.
+   */
+  dropFolder(schema: string): OperationHandle<void> {
+    if (schema.toLowerCase() === DEFAULT_SCHEMA || schema.toLowerCase() === 'main') return settled({ terminal: { status: 'refused', reason: 'The Default folder cannot be deleted.' }, generation: null });
+    const h = this.session.submit('remove', async (l) => {
+      await beginOwnTransaction(l, 'deleting a folder');
+      try {
+        if (this.session.activeFolder.toLowerCase() === schema.toLowerCase()) await l.query(`USE ${quoteIdent(DEFAULT_SCHEMA)}`, { maxRows: 1 });
+        await l.query(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`, { maxRows: 1 });
+        await l.query('COMMIT', { maxRows: 1 });
+        l.forgetCleanup('ROLLBACK');
+      } finally {
+        this.session.invalidateFolders();
+        this.session.markDataChanged();
+      }
+    }, this.bounds(), `folder ${schema}`);
+    const result = h.result.then((r) => {
+      if (r.terminal.status === 'ok') {
+        for (const [k, t] of this.tracked) if (t.identity.schema.toLowerCase() === schema.toLowerCase()) this.tracked.delete(k);
+        this.publish(this.catalog);
+      }
+      return r;
+    });
+    return { id: h.id, kind: h.kind, get generation() { return h.generation; }, result, cancel: () => h.cancel() };
+  }
+
   reimport(relation: string): OperationHandle<DatasetEntry> {
-    const key = relation.toLowerCase();
+    const key = keyOf(this.session.activeFolder, relation);
     const t = this.tracked.get(key);
-    const entry = this.getSnapshot().find((e) => e.relation.toLowerCase() === key);
+    const entry = this.getSnapshot().find((e) => e.relation.toLowerCase() === relation.toLowerCase());
     if (!t || !entry || entry.origin === 'sql') return settled({ terminal: { status: 'refused', reason: `"${relation}" was not imported from a file.` }, generation: null });
     if (entry.state === 'ready') return settled({ terminal: { status: 'refused', reason: `"${relation}" is already available.` }, generation: null });
     const format = detectFormat(t.file.name) ?? t.source.format;

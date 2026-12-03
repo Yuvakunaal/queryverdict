@@ -1,0 +1,72 @@
+/* Settings (v1.1): the Editor, Results, Exports and Behaviour groups of the Settings dialog, and
+   the result-grid looks those settings choose. The groups reuse the "Kept in this browser" rows
+   (.set-section, .set-row, .set-hint in studio.css); this file adds the label | select rows
+   (.set-field), whose labels line up with the checkbox labels and whose selects share one column,
+   stacked under the label at narrow widths. */
+
+/* ---------- Settings dialog: label | select rows ---------- */
+/* The same columns as .set-row (20 px | 10 px gap | label), plus the select column. */
+.set-field {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 11.5rem;
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: center;
+}
+.set-field > label {
+  grid-column: 2;
+  grid-row: 1;
+  font-weight: 500;
+}
+.set-field > .set-select {
+  grid-column: 3;
+  grid-row: 1;
+}
+.set-field > .set-hint {
+  grid-column: 2 / 4;
+}
+.set-select {
+  width: 100%;
+  min-height: 1.75rem;
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-label);
+}
+.set-select:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: var(--focus-ring-offset);
+}
+/* Narrow windows (375 px): the select goes under its label, still in the label's column. */
+@media (max-width: 480px) {
+  .set-field {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .set-field > .set-select {
+    grid-column: 2;
+    grid-row: 2;
+    max-width: 14rem;
+  }
+  .set-field > .set-hint {
+    grid-column: 2;
+  }
+}
+
+/* ---------- Result grid ---------- */
+/* Compact rows: 24 px (the value viewer button still fits, at 24 px). */
+.result-scroll[data-density='compact'] .result-table tbody tr[data-row] > * {
+  height: 1.5rem;
+}
+.result-scroll[data-density='compact'] .result-table thead th {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+/* NULL shown as an empty cell: no visible token (an empty string still shows "empty"). */
+.token[data-token='null'][data-blank] {
+  padding: 0;
+  background: transparent;
+}

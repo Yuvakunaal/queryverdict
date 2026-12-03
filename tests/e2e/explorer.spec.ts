@@ -403,25 +403,35 @@ test.describe('dataset explorer (harness: restart, SQL changes, held imports)', 
     await axe(page, '320 px');
   });
 
-  test('Codex: Remove drops exactly the selected table when two schemas share its name; copy is qualified', async ({ page, context, browserName }) => {
+  test('Codex, with folders (P-136): Remove drops exactly the selected table when another folder has a table of the same name', async ({ page, context, browserName }) => {
     if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await ready(page, APP_VIEW);
-    await sql(page, 'CREATE SCHEMA aaa', 'CREATE SCHEMA bbb', 'CREATE TABLE aaa.same (a INTEGER)', 'CREATE TABLE bbb.same (b VARCHAR)');
-    const bbb = page.getByRole('list', { name: 'Datasets' }).getByRole('button', { name: /^same Created by SQL · memory\.bbb/ });
-    await bbb.click();
-    await expect(page.getByRole('table', { name: /Schema of same/ }).getByRole('cell').nth(0)).toHaveText('b');
+    // The same name in two folders: aaa (made active) and bbb. Only the active folder's table is listed.
+    await page.evaluate(() => {
+      const f = (window as unknown as { __qvStudio: { folders: { create(n: string): unknown; activate(n: string): void } } }).__qvStudio.folders;
+      f.create('aaa');
+      f.create('bbb');
+      f.activate('bbb');
+    });
+    await sql(page, 'CREATE TABLE same (b VARCHAR)');
+    await page.evaluate(() => (window as unknown as { __qvStudio: { folders: { activate(n: string): void } } }).__qvStudio.folders.activate('aaa'));
+    await sql(page, 'CREATE TABLE same (a INTEGER)');
+    const same = page.getByRole('list', { name: 'Datasets' }).getByRole('button', { name: /^same Created by SQL/ });
+    await expect(same).toHaveCount(1);
+    await same.click();
+    await expect(page.getByRole('table', { name: /Schema of same/ }).getByRole('cell').nth(0)).toHaveText('a');
     await page.getByRole('button', { name: 'Copy table name' }).click();
-    await expect(page.getByRole('status')).toHaveText('Copied "memory"."bbb"."same" to the clipboard.');
-    if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('"memory"."bbb"."same"');
+    await expect(page.getByRole('status')).toHaveText('Copied "same" to the clipboard.');
+    if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('"same"');
     await page.getByRole('button', { name: 'Remove', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Remove "memory"."bbb"."same"?' }).getByRole('button', { name: 'Remove' }).click();
-    await expect(page.getByRole('status')).toHaveText('Removed "memory"."bbb"."same".');
+    await page.getByRole('dialog', { name: 'Remove "same"?' }).getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByRole('status')).toHaveText('Removed "same".');
     const left = await page.evaluate(async () => {
       const H = window.__qvHarness!.engine;
       const rt = (window as unknown as { __qvApp: { session: InstanceType<typeof H.EngineSession> } }).__qvApp;
       return (await H.sql(rt.session, "SELECT schema_name::VARCHAR FROM duckdb_tables() WHERE table_name = 'same' ORDER BY 1")).rows;
     });
-    expect(left).toEqual([['aaa']]);
+    expect(left).toEqual([['bbb']]);
   });
 
   test('Codex: the combined limit holds across overlapping batches and for re-import', async ({ page }) => {

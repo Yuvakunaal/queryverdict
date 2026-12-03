@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react';
-import { SOURCE_URL } from '../../app/links';
+import { APP_VERSION, SOURCE_URL } from '../../app/links';
 import type { ResolvedTheme } from '../../stores/uiPrefsStore';
 import { Logo } from '../../ui/Logo';
 import { Button } from '../../ui/Button';
@@ -294,7 +294,7 @@ export function DocsPage({ theme, onThemeChange, onOpenWorkspace }: DocsPageProp
 
         <main id="dc-main" className="dc-main" ref={main}>
           <article className="dc-article">
-            <p className="dc-eyebrow">Documentation · Version 1.0.0</p>
+            <p className="dc-eyebrow">Documentation · Version {APP_VERSION}</p>
             <h1 id={DOCS_TITLE_ID} className="dc-title" tabIndex={-1}>{page.title}</h1>
             <Blocks blocks={page.blocks} page={page.id} />
           </article>

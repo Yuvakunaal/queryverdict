@@ -39,12 +39,13 @@ const theme = EditorView.theme({
     height: '100%',
     color: 'var(--text)',
     backgroundColor: 'var(--surface)',
-    fontSize: 'var(--text-ui)',
+    // The editor font size setting sets these variables on the editor (only when not the default).
+    fontSize: 'var(--qv-editor-font-size, var(--text-ui))',
   },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': {
     fontFamily: 'var(--font-mono)',
-    lineHeight: '1.375rem', // 22 px at the default size; scales with browser zoom (DESIGN_SYSTEM §4)
+    lineHeight: 'var(--qv-editor-line-height, 1.375rem)', // 22 px at the default size; scales with browser zoom (DESIGN_SYSTEM §4)
     overflow: 'auto',
   },
   '.cm-content': { padding: 'var(--space-2) 0', caretColor: 'var(--text)' },
@@ -83,4 +84,14 @@ export function editorAppearance(): Extension {
   // The dialect's language alone (parser, comment tokens, indentation); not `sql()`, which also
   // registers completion sources. No autocomplete in P0.
   return [new LanguageSupport(DuckDBDialect.language), syntaxHighlighting(highlight), theme];
+}
+
+/**
+ * Editor font size (Settings → Editor), in px at 100 % zoom: rem values, so browser zoom and font
+ * size still scale it. The line height keeps today's 22:14 ratio, rounded to whole pixels. The
+ * default size sets nothing, so the editor looks exactly as before.
+ */
+export function editorFontSizeStyle(px: number, defaultPx: number): Record<string, string> {
+  if (px === defaultPx) return {};
+  return { style: `--qv-editor-font-size: ${px / 16}rem; --qv-editor-line-height: ${Math.round((px * 22) / 14) / 16}rem` };
 }

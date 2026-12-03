@@ -8,7 +8,8 @@ import type { DataEpoch, Generation, OperationHandle } from '../engine/types';
  * Parquet. The release profile decides which of them a build admits.
  */
 export type DatasetFormat = 'csv' | 'tsv' | 'json' | 'ndjson' | 'parquet';
-export type DatasetOrigin = 'imported' | 'sql' | 'demo';
+/** `case`: restored from a shared CaseLink (P-139); never kept automatically. */
+export type DatasetOrigin = 'imported' | 'sql' | 'demo' | 'case';
 /** Origins of tables the registry imported from a File (re-importable after an engine restart). */
 export type FileOrigin = Exclude<DatasetOrigin, 'sql'>;
 /**
@@ -29,7 +30,8 @@ export interface DatasetEntry {
   readonly kind: 'table' | 'view';
   readonly origin: DatasetOrigin;
   readonly state: DatasetState;
-  readonly source?: { readonly fileName: string; readonly bytes: number; readonly format: DatasetFormat };
+  /** `delimiter` (v1.1.0): set when the text was read with a semicolon or pipe separator. */
+  readonly source?: { readonly fileName: string; readonly bytes: number; readonly format: DatasetFormat; readonly delimiter?: PastedDelimiter };
   readonly identity?: { readonly database: string; readonly schema: string; readonly oid: string };
   /** Exact row count, only when measured and the data epoch has not changed since. */
   readonly rowCount?: string;
@@ -41,9 +43,18 @@ export interface DatasetEntry {
   readonly reason?: string;
 }
 
+/**
+ * v1.1.0 (pasted data): separators beyond the comma ('csv') and tab ('tsv') that delimited text
+ * may use. Only valid with a 'csv' file; the importer reads it with the same strict options and
+ * this separator instead of the comma (see delimitedOptions in importer.ts).
+ */
+export type PastedDelimiter = ';' | '|';
+
 export interface ImportRequest {
   readonly file: File;
   readonly requestedName?: string;
+  /** v1.1.0: semicolon- or pipe-separated text in a .csv file (pasted data). Omitted: the format's own separator. */
+  readonly delimiter?: PastedDelimiter;
 }
 
 export type ImportStage = 'queued' | 'checking' | 'reading' | 'committing' | 'done' | 'failed' | 'cancelled';
@@ -75,16 +86,29 @@ export interface DatasetRegistry extends Store<readonly DatasetEntry[]> {
    */
   remove(relation: string, target?: { readonly origin: DatasetOrigin; readonly database: string; readonly schema: string; readonly oid: string }): OperationHandle<void>;
   reimport(relation: string): OperationHandle<DatasetEntry>;
+  /** Deletes a folder (schema) and every table in it (P-136). Never Default. */
+  dropFolder(schema: string): OperationHandle<void>;
   /** Sum of the source file sizes imported on the current engine (what the combined import limit counts). */
   importedBytes(): number;
-  /** The File an imported or demo table was read from (kept by this tab for re-import), if any. */
-  fileOf(relation: string): { readonly file: File; readonly format: DatasetFormat; readonly origin: FileOrigin } | null;
+  /** The File an imported or demo table was read from (kept by this tab for re-import), if any. Default folder: the active one. */
+  fileOf(relation: string, folder?: string): { readonly file: File; readonly format: DatasetFormat; readonly origin: FileOrigin; readonly delimiter?: PastedDelimiter } | null;
+  /** Every folder (schema) with its tables, from the last catalog snapshot (P-136); empty while no catalog is known. */
+  folders(): readonly FolderSummary[];
+}
+
+/** A folder (DuckDB schema; `main` is Default) and what it holds, for the Explorer (P-136). */
+export interface FolderSummary {
+  readonly schema: string;
+  readonly active: boolean;
+  readonly tables: readonly { readonly name: string; readonly kind: 'table' | 'view'; readonly origin: DatasetOrigin; readonly rowCount?: string }[];
 }
 
 /** Engine catalog as read in one operation (all attached databases and schemas). */
 export interface CatalogSnapshot {
   readonly currentDatabase: string;
   readonly currentSchema: string;
+  /** Schemas of the current database (folders, P-136), when read. */
+  readonly schemas?: readonly string[];
   readonly objects: readonly CatalogObject[];
   readonly columns: readonly CatalogColumn[];
 }
@@ -112,7 +136,7 @@ export interface CatalogColumn {
 export interface TrackedImport {
   readonly relation: string;
   readonly identity: { readonly database: string; readonly schema: string; readonly oid: string };
-  readonly source: { readonly fileName: string; readonly bytes: number; readonly format: DatasetFormat };
+  readonly source: { readonly fileName: string; readonly bytes: number; readonly format: DatasetFormat; readonly delimiter?: PastedDelimiter };
   readonly file: File;
   /** Where the File came from: a user's file (default) or the bundled demo (M13). */
   readonly origin?: FileOrigin;

@@ -63,6 +63,8 @@ test.describe('editor and workspace accessibility (production build)', () => {
     await page.keyboard.press(tabKey(browserName)); // skip link
     const expected = [
       'QueryVerdict', // M13: the wordmark links back to the landing page
+      'Share', // P-139: CaseLink
+      'Open a case file',
       'Commands', // Studio (P-126): header actions
       'New worksheet',
       'Shortcuts',
@@ -77,6 +79,8 @@ test.describe('editor and workspace accessibility (production build)', () => {
       'History',
       'Documentation', // P-135: the in-site docs
       '+ Import', // the sidebar
+      'New folder', // P-136: the Folders section
+      'Default', // the active folder's radio (one Tab stop for the group)
       'separator', // Datasets divider (named by the Datasets heading)
       'worksheet_1.sql', // the worksheet tabs
       'Close worksheet_1.sql',
@@ -87,6 +91,7 @@ test.describe('editor and workspace accessibility (production build)', () => {
       'Save worksheet',
       'Clear editor',
       'More query actions',
+      'Active folder', // P-136: the toolbar folder picker
       'Wrap lines',
       'SQL editor, worksheet_1.sql',
       'separator', // Query divider
@@ -106,7 +111,8 @@ test.describe('editor and workspace accessibility (production build)', () => {
             c.querySelectorAll('[aria-hidden="true"]').forEach((x) => x.remove());
             return c.textContent?.trim();
           };
-          return a.getAttribute('aria-label') ?? a.getAttribute('role') ?? visibleText() ?? a.tagName;
+          const labelled = (a instanceof HTMLInputElement || a instanceof HTMLSelectElement) && a.labels?.[0] ? (a.labels[0].querySelector('.fd-name')?.textContent ?? a.labels[0].textContent)?.trim() : null;
+          return a.getAttribute('aria-label') ?? labelled ?? a.getAttribute('role') ?? visibleText() ?? a.tagName;
         }),
       );
     }

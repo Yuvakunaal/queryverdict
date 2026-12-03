@@ -15,6 +15,8 @@ export interface QualityRule {
   readonly name: string;
   /** Relation name as listed in the dataset registry. */
   readonly dataset: string;
+  /** The folder the table is in (P-136); a rule is checked only while that folder is active. */
+  readonly folder?: string;
   readonly column: string;
   readonly kind: RuleKind;
   readonly enabled: boolean;

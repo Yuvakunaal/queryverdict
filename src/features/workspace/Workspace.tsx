@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
+import { FolderPicker } from '../studio/FolderPicker';
 import { Eraser, Save, Square, Stethoscope, Wand2 } from 'lucide-react';
 import type { EngineRuntime } from '../../app/bootstrap';
 import type { OutputView, QueryRequest, WorkspaceStore } from '../../stores/workspaceStore';
@@ -23,6 +24,7 @@ import { EditorMenu } from '../studio/EditorMenu';
 import { HistoryPanel, MessagesView, WorksheetsPanel } from '../studio/Panels';
 import { ExecutionDetails } from '../studio/ExecutionDetails';
 import { formatSql } from '../editor/formatSql';
+import { useSettingsStore } from '../settings/context';
 
 export const EDITOR_INPUT_ID = 'sql-editor-input';
 const OUTPUT_VIEW_ID = 'ws-output-view';
@@ -92,9 +94,11 @@ export interface WorkspaceProps {
   /** Worksheets, history, messages and the Studio's view state (P-126). */
   readonly studio: Studio;
   readonly views?: StudioViews;
+  /** Shares the current report as a reproducible investigation (CaseLink, P-139). */
+  readonly onShareInvestigation?: (opener: HTMLElement) => void;
 }
 
-export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo, studio, views = {} }: WorkspaceProps) {
+export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo, studio, views = {}, onShareInvestigation }: WorkspaceProps) {
   const ui = useSyncExternalStore(studio.ui.subscribe, studio.ui.getSnapshot);
   const sheets = useSyncExternalStore(studio.worksheets.subscribe, studio.worksheets.getSnapshot);
   const [renameId, setRenameId] = useState<string | null>(null);
@@ -171,7 +175,7 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
     workspace.setOutput('dataset');
     setNarrowView('dataset');
   }, [workspace]);
-  const explorer = useExplorer(runtime, { onSelect, onLoadDemo });
+  const explorer = useExplorer(runtime, { onSelect, onLoadDemo, folders: studio.folders });
   // While nothing has been run, the Results view shows the demo's next steps once it is loaded,
   // or else the getting-started block.
   const demoPanel = <DemoPanel state={demoState} present={demoPresent} />;
@@ -285,6 +289,7 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
       {...(narrow ? {} : { onOpenDetail: openDetail })}
       onBack={backToSql}
       onCancel={() => runtime.analyses.cancel()}
+      {...(onShareInvestigation ? { onShareInvestigation } : {})}
       announce={announcer.announce}
       headingRef={verdictHeading}
       execution={executionSummary(query.state)}
@@ -301,12 +306,14 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
     const r = studio.worksheets.save();
     announcer.announce(r.ok ? `Saved ${studio.worksheets.active().name}.sql in this browser.` : `Not saved: ${r.error}`);
   }, [studio.worksheets, announcer]);
+  // Format SQL uses the keyword case chosen in Settings → Editor (v1.1).
+  const settings = useSettingsStore();
   const format = useCallback(() => {
     const sql = workspace.getSnapshot().sql;
     if (sql.trim() === '') return announcer.announce(NOT_CONNECTED.empty);
-    workspace.setSql(formatSql(sql));
+    workspace.setSql(formatSql(sql, { keywordCase: settings.getSnapshot().keywordCase }));
     announcer.announce('SQL formatted. Undo in the editor restores the previous layout.');
-  }, [workspace, announcer]);
+  }, [workspace, announcer, settings]);
   const runAll = useCallback(() => {
     const sql = workspace.getSnapshot().sql;
     workspace.request('run', sql);
@@ -371,6 +378,7 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
           disabled={engineDown}
         />
         <span className="st-spacer" />
+        {studio.folders ? <FolderPicker folders={studio.folders} announce={announcer.announce} /> : null}
         <span className="st-exec" data-state={execLabel.toLowerCase()} aria-hidden="true">{execLabel}</span>
         <span className="lang-label">{LANGUAGE_LABEL}</span>
         <Button className="btn-small" variant="quiet" aria-pressed={state.wrap} onClick={() => workspace.setWrap(!state.wrap)}>

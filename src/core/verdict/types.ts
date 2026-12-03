@@ -200,6 +200,16 @@ export interface VerdictReport {
   readonly disclaimer: string;
 }
 
+export interface AnalyzeOptions {
+  /**
+   * Analyse in this schema instead of the active folder (CaseLink's reducer and redactor, P-139:
+   * a hidden scratch schema). The session re-applies the active folder before the next operation.
+   */
+  readonly schema?: string;
+  /** false: the report is returned only, never published to the report store (the user's Verdict tab). */
+  readonly publish?: boolean;
+}
+
 export interface VerdictService {
-  analyze(sql: string, expectations: readonly unknown[]): OperationHandle<VerdictReport>;
+  analyze(sql: string, expectations: readonly unknown[], options?: AnalyzeOptions): OperationHandle<VerdictReport>;
 }

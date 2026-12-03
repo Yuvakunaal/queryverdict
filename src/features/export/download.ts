@@ -5,7 +5,12 @@
 
 /** Downloads `text` as `filename` with the given MIME type, then releases the object URL. */
 export function downloadText(filename: string, text: string, mime: string): void {
-  const blob = new Blob([text], { type: mime });
+  downloadBytes(filename, text, mime);
+}
+
+/** Downloads text or bytes (a .qvcase case file, P-139) as `filename`, then releases the object URL. */
+export function downloadBytes(filename: string, content: string | Uint8Array, mime: string): void {
+  const blob = new Blob([content as BlobPart], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

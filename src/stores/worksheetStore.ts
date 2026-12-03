@@ -14,6 +14,8 @@ export interface Worksheet {
   readonly sql: string;
   /** Text at the last Save (what is kept in the browser). */
   readonly saved: string;
+  /** Opened from a shared case (P-139): never written to the browser until kept or saved. */
+  readonly transient?: true;
 }
 
 export interface WorksheetState {
@@ -32,7 +34,9 @@ export type WorksheetStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem
 export interface WorksheetStore extends Store<WorksheetState> {
   readonly active: () => Worksheet;
   /** Opens a new worksheet after the others and makes it active; returns its id. */
-  create(name?: string, sql?: string): string;
+  create(name?: string, sql?: string, options?: { readonly transient?: boolean }): string;
+  /** Keeps a transient (shared case) worksheet like any other from now on. */
+  keep(id: string): void;
   activate(id: string): void;
   /** Records the active worksheet's current text (called on every editor change). */
   setActiveSql(sql: string): void;
@@ -99,7 +103,7 @@ export function createWorksheetStore(storage: WorksheetStorage | null = null): W
   const persist = () => {
     try {
       const { keepDrafts } = get();
-      const keep = get().worksheets.filter((w) => w.saved !== '' || !/^worksheet_\d+$/.test(w.name) || (keepDrafts && w.sql !== ''));
+      const keep = get().worksheets.filter((w) => !w.transient && (w.saved !== '' || !/^worksheet_\d+$/.test(w.name) || (keepDrafts && w.sql !== '')));
       const fits = (t: string) => t.length <= WORKSHEET_LIMITS.maxSavedChars;
       if (!keep.length && keepDrafts) storage?.setItem(WORKSHEETS_STORAGE_KEY, JSON.stringify({ version: 1, keepDrafts, activeId: get().activeId, worksheets: [] }));
       else if (!keep.length) storage?.setItem(WORKSHEETS_STORAGE_KEY, JSON.stringify({ version: 1, keepDrafts, worksheets: [] }));
@@ -125,11 +129,11 @@ export function createWorksheetStore(storage: WorksheetStorage | null = null): W
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
     active,
-    create(name, sql = '') {
+    create(name, sql = '', options) {
       const ws = get().worksheets;
       const clean = (name && cleanName(name)) || nextName(ws);
       const unique = ws.some((w) => w.name.toLowerCase() === clean.toLowerCase()) ? nextName(ws, clean) : clean;
-      const w: Worksheet = { id: uid(), name: unique, sql, saved: '' };
+      const w: Worksheet = { id: uid(), name: unique, sql, saved: '', ...(options?.transient ? { transient: true as const } : {}) };
       set({ worksheets: [...ws, w], activeId: w.id });
       persistSoon();
       return w.id;
@@ -174,7 +178,8 @@ export function createWorksheetStore(storage: WorksheetStorage | null = null): W
       if (!w) return { ok: false, error: 'This worksheet no longer exists.' };
       if (w.sql.length > WORKSHEET_LIMITS.maxSavedChars) return { ok: false, error: `Worksheets longer than ${WORKSHEET_LIMITS.maxSavedChars.toLocaleString('en-US')} characters are not saved in the browser.` };
       if (get().worksheets.filter((x) => x.saved !== '' || x.id === w.id).length > WORKSHEET_LIMITS.maxWorksheets) return { ok: false, error: `At most ${WORKSHEET_LIMITS.maxWorksheets} worksheets are saved.` };
-      update(w.id, { saved: w.sql });
+      // Saving is an explicit choice to keep it, so a shared case's worksheet stops being transient.
+      set({ worksheets: get().worksheets.map((x) => (x.id === w.id ? { id: x.id, name: x.name, sql: x.sql, saved: x.sql } : x)) });
       return persist() ? { ok: true } : { ok: false, error: 'This browser did not allow saving (storage blocked or full). The worksheet stays open in this tab.' };
     },
     clearSaved() {
@@ -187,6 +192,11 @@ export function createWorksheetStore(storage: WorksheetStorage | null = null): W
       } catch {
         // ignore
       }
+    },
+    keep(id) {
+      if (!get().worksheets.some((w) => w.id === id && w.transient)) return;
+      set({ worksheets: get().worksheets.map((w) => (w.id === id ? { id: w.id, name: w.name, sql: w.sql, saved: w.saved } : w)) });
+      persist();
     },
     setKeepDrafts(on) {
       set({ keepDrafts: on });

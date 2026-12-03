@@ -15,7 +15,7 @@ import { LOCAL_FILE_DIR, sqlString } from '../engine/lockdown';
 import type { ReleaseProfile } from '../profile/profile';
 import { admit, isReadable } from './admission';
 import { invalidRequestedName, normaliseName, quoteIdent, resolveName } from './naming';
-import type { DatasetEntry, DatasetFormat, FileOrigin, ImportOptions, ImportProgress, ImportRequest, Importer, TrackedImport } from './types';
+import type { DatasetEntry, DatasetFormat, FileOrigin, ImportOptions, ImportProgress, ImportRequest, Importer, PastedDelimiter, TrackedImport } from './types';
 
 /**
  * CSV options (P-047, evidence in DECISIONS): explicit comma dialect with a header and no
@@ -38,6 +38,19 @@ export const CSV_OPTIONS = delimitedOptions(',');
  * with "" for a literal quote); an unterminated quote or a wrong column count fails the import.
  */
 export const TSV_OPTIONS = delimitedOptions('\t');
+
+/**
+ * v1.1.0, pasted data: semicolon- and pipe-separated text. The smallest safe extension is an
+ * optional separator on a 'csv' import (ImportRequest.delimiter): the same strict option set with
+ * only `delim` changed, so the text is read by the engine exactly as pasted and never rewritten
+ * by a hand-written converter. Only these two characters are accepted (they are interpolated into
+ * the SQL literal, so anything else is refused before it gets there).
+ */
+export const isPastedDelimiter = (d: unknown): d is PastedDelimiter => d === ';' || d === '|';
+export const delimiterOptions = (delimiter: PastedDelimiter) => {
+  if (!isPastedDelimiter(delimiter)) throw new RangeError('Unsupported separator.');
+  return delimitedOptions(delimiter);
+};
 
 /**
  * JSON and NDJSON (DuckDB v1.5.4 read_json; source: extension/json at tag v1.5.4):
@@ -75,11 +88,13 @@ const JSON_OPTIONS =
 export const JSON_ARRAY_OPTIONS = `format = 'array', ${JSON_OPTIONS}`;
 export const NDJSON_OPTIONS = `format = 'newline_delimited', ${JSON_OPTIONS}`;
 
-export function readerSql(format: DatasetFormat, path: string): string {
+export function readerSql(format: DatasetFormat, path: string, delimiter?: PastedDelimiter): string {
   const file = sqlString(path);
+  // v1.1.0: a semicolon or pipe separator applies to CSV only (checked before the import starts).
+  if (delimiter !== undefined && format !== 'csv') throw new RangeError('A semicolon or pipe separator applies only to CSV text.');
   switch (format) {
     case 'csv':
-      return `read_csv(${file}, ${CSV_OPTIONS})`;
+      return `read_csv(${file}, ${delimiter !== undefined ? delimiterOptions(delimiter) : CSV_OPTIONS})`;
     case 'tsv':
       return `read_csv(${file}, ${TSV_OPTIONS})`;
     case 'json':
@@ -102,7 +117,8 @@ interface InternalResult {
   readonly tracked: TrackedImport;
 }
 
-const NAMES_SQL = `SELECT lower(name)::VARCHAR FROM (SELECT table_name AS name FROM duckdb_tables() UNION ALL SELECT view_name AS name FROM duckdb_views())`;
+/** Names taken in the active folder (P-136: the same name may exist in other folders), and temporary objects. */
+const NAMES_SQL = `SELECT lower(name)::VARCHAR FROM (SELECT table_name AS name FROM duckdb_tables() WHERE temporary OR (database_name = current_database() AND schema_name = current_schema()) UNION ALL SELECT view_name AS name FROM duckdb_views() WHERE temporary OR (database_name = current_database() AND schema_name = current_schema()))`;
 const RESERVED_SQL = `SELECT lower(keyword_name)::VARCHAR FROM duckdb_keywords() WHERE keyword_category = 'reserved'`;
 const MAX_CATALOG_ROWS = 100_000;
 
@@ -112,6 +128,12 @@ function settledHandle<T>(result: OperationResult<T>): OperationHandle<T> {
 }
 
 export class FileImporter implements Importer {
+  /**
+   * v1.1.0: the separator each pasted semicolon/pipe File was imported with, so a re-import of the
+   * same File (registry.reimport after an engine restart) reads it the same way.
+   */
+  private readonly delimiters = new WeakMap<File, PastedDelimiter>();
+
   constructor(
     private readonly session: EngineSession,
     private readonly profile: ReleaseProfile,
@@ -131,20 +153,40 @@ export class FileImporter implements Importer {
       const set = (stage: ImportProgress['stage'], extra: { relation?: string; reason?: string } = {}) =>
         progress.set([...progress.getSnapshot().filter((p) => p.id !== id), { id, fileName: req.file.name, stage, ...extra }].sort((a, b) => a.id.localeCompare(b.id)));
       const admission = admissions[i];
-      if (!admission || !admission.ok) {
-        const reason = admission && !admission.ok ? admission.reason : 'not admitted';
+      // v1.1.0: a separator is accepted only for CSV text and only as ';' or '|'.
+      const badDelimiter = req.delimiter !== undefined && (!isPastedDelimiter(req.delimiter) || (admission?.ok && admission.format !== 'csv'));
+      if (!admission || !admission.ok || badDelimiter) {
+        const reason = admission && !admission.ok ? admission.reason : badDelimiter ? 'A semicolon or pipe separator applies only to CSV text.' : 'not admitted';
         set('failed', { reason });
         return settledHandle<DatasetEntry>({ terminal: { status: 'refused', reason }, generation: null });
       }
       set('queued');
-      return this.run(req.file, admission.format, req.requestedName, set, options.origin);
+      return this.run(req.file, admission.format, req.requestedName, set, options.origin, undefined, req.delimiter);
     });
     return { handles, progress };
   }
 
   /** Imports one file (also used by re-import with the original relation name). */
-  run(file: File, format: DatasetFormat, requestedName: string | undefined, set: (stage: ImportProgress['stage'], extra?: { relation?: string; reason?: string }) => void = () => undefined, origin: FileOrigin = 'imported'): OperationHandle<DatasetEntry> {
-    const inner = this.session.submit('import', (lease) => this.body(lease, file, format, requestedName, set, origin), this.bounds(), file.name);
+  /**
+   * Imports one file as a table of the active folder, or of `folder` (P-136: restoring a kept
+   * dataset into its own folder). For another folder the operation switches to it for the import
+   * and the session re-applies the active folder before the next operation, whatever happened.
+   */
+  run(file: File, format: DatasetFormat, requestedName: string | undefined, set: (stage: ImportProgress['stage'], extra?: { relation?: string; reason?: string }) => void = () => undefined, origin: FileOrigin = 'imported', folder?: string, delimiter?: PastedDelimiter): OperationHandle<DatasetEntry> {
+    // v1.1.0: an explicit separator is remembered for this File; without one, a remembered one applies.
+    if (delimiter !== undefined) this.delimiters.set(file, delimiter);
+    const delim = format === 'csv' ? (delimiter ?? this.delimiters.get(file)) : undefined;
+    const other = folder !== undefined && folder !== this.session.activeFolder ? folder : null;
+    const inner = this.session.submit('import', async (lease) => {
+      if (!other) return this.body(lease, file, format, requestedName, set, origin, delim);
+      this.session.invalidateFolders();
+      await lease.query(`USE ${quoteIdent(other)}`, { maxRows: 1 });
+      try {
+        return await this.body(lease, file, format, requestedName, set, origin, delim);
+      } finally {
+        this.session.invalidateFolders();
+      }
+    }, this.bounds(), file.name);
     const result = inner.result.then(async (r): Promise<OperationResult<DatasetEntry>> => {
       // Publish only results from the engine that is still current (stale results are dropped).
       if (r.terminal.status === 'ok' && r.value && r.generation !== null && r.generation === this.session.generation) {
@@ -166,7 +208,7 @@ export class FileImporter implements Importer {
     return { id: inner.id, kind: inner.kind, get generation() { return inner.generation; }, result, cancel: () => inner.cancel() };
   }
 
-  private async body(lease: Lease, file: File, format: DatasetFormat, requestedName: string | undefined, set: (stage: ImportProgress['stage'], extra?: { relation?: string; reason?: string }) => void, origin: FileOrigin): Promise<InternalResult> {
+  private async body(lease: Lease, file: File, format: DatasetFormat, requestedName: string | undefined, set: (stage: ImportProgress['stage'], extra?: { relation?: string; reason?: string }) => void, origin: FileOrigin, delimiter?: PastedDelimiter): Promise<InternalResult> {
     set('checking');
     // Authoritative admission, inside the serialized operation and before the file is registered:
     // the combined limit counts every import held by this engine at the moment this one runs, so
@@ -196,7 +238,7 @@ export class FileImporter implements Importer {
     let identity: readonly (string | null)[] | undefined;
     let count: readonly (string | null)[] | undefined;
     try {
-      await lease.query(`CREATE TABLE ${quoteIdent(relation)} AS SELECT * FROM ${readerSql(format, path)}`, { maxRows: 10 });
+      await lease.query(`CREATE TABLE ${quoteIdent(relation)} AS SELECT * FROM ${readerSql(format, path, delimiter)}`, { maxRows: 10 });
       // Identity and row count are read inside the import's own transaction, before COMMIT, so
       // COMMIT is the last engine step: a cancel before it rolls back (no table); after it the
       // import is complete and recorded (Codex M10: the cancellation boundary is the commit).
@@ -217,7 +259,7 @@ export class FileImporter implements Importer {
     const tracked: TrackedImport = {
       relation,
       identity: { database: identity?.[0] ?? '', schema: identity?.[1] ?? '', oid: identity?.[2] ?? '' },
-      source: { fileName: file.name, bytes: file.size, format },
+      source: { fileName: file.name, bytes: file.size, format, ...(delimiter !== undefined ? { delimiter } : {}) },
       file,
       ...(origin === 'imported' ? {} : { origin }),
       generation: lease.generation as Generation,

@@ -2,6 +2,9 @@
 // state (activity, sidebar, inspector, selection), created once per page beside the engine
 // runtime, plus the wiring that connects them to the existing stores. Nothing here runs SQL.
 import type { EngineRuntime } from './bootstrap';
+import { createCaseStore, type CaseStore } from '../stores/caseStore';
+import { DEFAULT_SCHEMA, folderLabel } from '../core/query/folderGuard';
+import { createFolderStore, type FolderStore } from '../stores/folderStore';
 import { answerFor } from '../features/verdict/answer';
 import { createStore, type Store } from '../stores/createStore';
 import { createHistoryStore, type HistoryStatus, type HistoryStore } from '../stores/historyStore';
@@ -70,10 +73,14 @@ export interface Studio {
   quality: QualityStore | null;
   /** Opt-in copies of imported datasets kept across reloads (P-129); null without storage. */
   keeper: DatasetKeeper | null;
+  /** Folders and the active one (P-136), created by connectStudio before the engine starts work. */
+  folders: FolderStore | null;
+  /** CaseLink: the incoming case (viewer) and the opened one (P-139). */
+  readonly cases: CaseStore;
 }
 
 export function createStudio(storage: WorksheetStorage | null, ui: Partial<StudioUi> = {}): Studio {
-  return { worksheets: createWorksheetStore(storage), history: createHistoryStore(storage), messages: createMessageStore(), ui: createStudioUi(ui), profiler: null, quality: null, keeper: null };
+  return { worksheets: createWorksheetStore(storage), history: createHistoryStore(storage), messages: createMessageStore(), ui: createStudioUi(ui), profiler: null, quality: null, keeper: null, folders: null, cases: createCaseStore() };
 }
 
 /**
@@ -87,8 +94,13 @@ export function connectStudio(runtime: EngineRuntime, workspace: WorkspaceStore,
   const { worksheets, history, messages } = studio;
   // One profiler and one rules store per session (each run or check is an operation on its queue).
   if (runtime.session) {
+    // Folders first: the session applies them before its first operation (P-136).
+    studio.folders ??= createFolderStore(runtime.session, keep?.storage ?? null);
     studio.profiler ??= createProfilerStore(runtime.session, runtime.profile);
-    studio.quality ??= createQualityStore({ session: runtime.session, profile: runtime.profile, datasets: () => runtime.datasets.registry.getSnapshot() });
+    studio.quality ??= createQualityStore({
+      session: runtime.session, profile: runtime.profile, datasets: () => runtime.datasets.registry.getSnapshot(),
+      folder: () => ({ active: runtime.session?.activeFolder ?? DEFAULT_SCHEMA, label: (n: string) => folderLabel(n) }),
+    });
     if (keep) {
       studio.keeper ??= createDatasetKeeper({
         registry: runtime.datasets.registry,
