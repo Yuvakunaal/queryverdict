@@ -67,6 +67,16 @@ export function createDemoStore(deps: DemoDeps): DemoStore {
     deps.workspace.setSql(demoQuery(tables));
     deps.expectations.replace([DEMO_EXPECTATION]);
   };
+  // After a partial load, the dataset list is re-read before the outcome is published, so the
+  // message ("Loaded before it stopped: orders") and the list agree from the first moment.
+  const settle = async (files: readonly DemoFileOutcome[]) => {
+    if (!loadedNames(files).length) return;
+    try {
+      await deps.datasets.registry.reconcile();
+    } catch {
+      // The list corrects itself on the next catalog read; the outcome is still reported.
+    }
+  };
   const busy = () => {
     const s = store.getSnapshot().status;
     return s === 'loading' || s === 'cancelling';
@@ -83,7 +93,7 @@ export function createDemoStore(deps: DemoDeps): DemoStore {
       deps.announcer.announce('Loading the demo tables…');
       const h = loader(deps.datasets);
       handle = h;
-      void h.result.then((r) => {
+      void h.result.then(async (r) => {
         if (handle === h) handle = null;
         const files = r.value?.files ?? [];
         const tables = r.value?.tables;
@@ -98,6 +108,7 @@ export function createDemoStore(deps: DemoDeps): DemoStore {
           }
           return;
         }
+        await settle(files);
         const status = r.terminal.status === 'cancelled' ? 'cancelled' : 'failed';
         const reason = r.terminal.status === 'error' ? r.terminal.message : r.terminal.status === 'refused' ? r.terminal.reason : '';
         const message = demoFailureText(status, files, reason);
@@ -118,13 +129,14 @@ export function createDemoStore(deps: DemoDeps): DemoStore {
       store.set({ status: 'loading', seq: mine });
       const h = loader(deps.datasets);
       handle = h;
-      void h.result.then((r) => {
+      void h.result.then(async (r) => {
         if (handle === h) handle = null;
         const tables = r.value?.tables;
         if (r.terminal.status === 'ok' && tables) {
           store.set({ status: 'loaded', seq: mine, tables, example: 'kept' });
           deps.announcer.announce(`Demo tables restored: ${tables.orders} and ${tables.customers}.`);
         } else {
+          await settle(r.value?.files ?? []);
           const status = r.terminal.status === 'cancelled' ? 'cancelled' : 'failed';
           const reason = r.terminal.status === 'error' ? r.terminal.message : r.terminal.status === 'refused' ? r.terminal.reason : '';
           const message = demoFailureText(status, r.value?.files ?? [], reason);
