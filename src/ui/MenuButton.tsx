@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 export interface MenuItem {
   readonly label: string;
@@ -16,6 +16,9 @@ export interface MenuButtonProps {
   readonly className?: string;
   readonly align?: 'start' | 'end';
   readonly title?: string;
+  readonly disabled?: boolean;
+  /** Receives the button element too (for example, to return focus to it after a dialog). */
+  readonly buttonRef?: RefObject<HTMLButtonElement | null>;
 }
 
 /**
@@ -23,7 +26,7 @@ export interface MenuButtonProps {
  * Home and End move, Enter or Space activates, Escape or Tab closes, focus returns to the button.
  * A pointer press outside closes it. Unavailable items stay listed with aria-disabled.
  */
-export function MenuButton({ label, children, items, className, align = 'start', title }: MenuButtonProps) {
+export function MenuButton({ label, children, items, className, align = 'start', title, disabled, buttonRef }: MenuButtonProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const button = useRef<HTMLButtonElement>(null);
@@ -53,8 +56,12 @@ export function MenuButton({ label, children, items, className, align = 'start',
   return (
     <span className="st-menu-wrap">
       <button
-        ref={button}
+        ref={(el) => {
+          button.current = el;
+          if (buttonRef) buttonRef.current = el;
+        }}
         type="button"
+        disabled={disabled}
         className={className ?? 'st-icon-btn'}
         aria-label={label}
         title={title ?? label}

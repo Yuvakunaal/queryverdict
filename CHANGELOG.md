@@ -7,7 +7,7 @@ All notable changes to QueryVerdict are recorded here. The format follows [Keep 
 ### Folders
 
 - Folders keep the tables of different projects or tasks apart, like schemas in Snowflake.
-  - Every workspace has **Default**. Create more with **New folder**, and delete them with a confirmation.
+  - Every workspace has **Default**. Create more with **+ Import → New folder…**, and delete them with a confirmation.
 - Exactly one folder is active, and it is the only one queries can read.
   - Run SQL, Analyze, imports, the Profiler, rules, previews and editor suggestions all work in the active folder.
   - Choose it in the Explorer or in the editor toolbar.

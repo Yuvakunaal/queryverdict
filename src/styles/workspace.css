@@ -228,6 +228,11 @@ kbd,
 .output-view {
   padding: var(--space-4);
 }
+/* A view that fills the output panel (Query Flow's canvas), inside the same padding. */
+.output-fill {
+  box-sizing: border-box;
+  height: 100%;
+}
 .output-note {
   max-width: 44rem;
   margin: 0 0 var(--space-4);

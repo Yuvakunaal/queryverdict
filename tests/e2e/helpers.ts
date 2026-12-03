@@ -1,4 +1,4 @@
-import type { BrowserContext, Request } from '@playwright/test';
+import type { BrowserContext, Locator, Request } from '@playwright/test';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -33,4 +33,13 @@ export async function startListener() {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return { url, hits, close: () => new Promise<void>((r) => server.close(() => r())) };
+}
+
+/**
+ * "+ Import" in the workspace opens a menu (Import dataset…, New folder…); "Import files" and the
+ * folder-less "+ Import" open the Import dialog directly. Clicks the button, then the item if a menu opened.
+ */
+export async function chooseImport(button: Locator, item: 'Import dataset…' | 'New folder…' = 'Import dataset…') {
+  await button.click();
+  if ((await button.getAttribute('aria-haspopup')) === 'menu') await button.page().getByRole('menuitem', { name: item }).click();
 }

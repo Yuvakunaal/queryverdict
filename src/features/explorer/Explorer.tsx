@@ -7,7 +7,8 @@ import { DatasetTree } from './DatasetTree';
 import { ImportDialog } from './ImportDialog';
 import { Inspector, type InspectorTab } from './Inspector';
 import { entryKey, isAmbiguous } from './model';
-import { FolderPanel } from './FolderPanel';
+import { FolderPanel, NewFolderDialog } from './FolderPanel';
+import { MenuButton } from '../../ui/MenuButton';
 import type { FolderStore } from '../../stores/folderStore';
 
 const noSubscribe = () => () => undefined;
@@ -56,6 +57,8 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
   const [tab, setTab] = useState<InspectorTab>('schema');
   const [importOpen, setImportOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // New folder (from the Import menu): each opening mounts a fresh dialog.
+  const [newFolder, setNewFolder] = useState({ open: false, key: 0 });
   const opener = useRef<HTMLElement | null>(null);
   const sidebarImport = useRef<HTMLButtonElement>(null);
   const datasetsHeading = useRef<HTMLHeadingElement>(null);
@@ -134,9 +137,26 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
         <h2 id="datasets-heading" ref={datasetsHeading} tabIndex={-1}>
           <span id="datasets-title">Datasets</span> {entries.length ? <span className="count">{entries.length}</span> : null}
         </h2>
-        <Button ref={sidebarImport} className="btn-small" onClick={(e) => openImport(e.currentTarget)} disabled={!engineReady}>
-          + Import
-        </Button>
+        {options.folders ? (
+          <MenuButton
+            label="+ Import"
+            title="Import a dataset or create a folder"
+            className="btn btn-small"
+            align="end"
+            disabled={!engineReady}
+            buttonRef={sidebarImport}
+            items={[
+              { label: 'Import dataset…', run: () => openImport(sidebarImport.current) },
+              { label: 'New folder…', run: () => setNewFolder((n) => ({ open: true, key: n.key + 1 })) },
+            ]}
+          >
+            + Import
+          </MenuButton>
+        ) : (
+          <Button ref={sidebarImport} className="btn-small" onClick={(e) => openImport(e.currentTarget)} disabled={!engineReady}>
+            + Import
+          </Button>
+        )}
       </div>
       {!engineReady ? <p className="sidebar-note">Import is available when the engine is ready.</p> : null}
       {options.folders ? <FolderPanel folders={options.folders} registry={datasets.registry} engineReady={engineReady} announce={announcer.announce} /> : null}
@@ -192,7 +212,12 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
     </section>
   );
 
-  const dialog = <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} returnFocus={returnFocus} imports={imports} entries={entries} limits={profile.imports} engineReady={engineReady} {...(folderStore ? { targetFolder: folderStore.label(folderState?.active ?? DEFAULT_FOLDER) } : {})} />;
+  const dialog = (
+    <>
+      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} returnFocus={returnFocus} imports={imports} entries={entries} limits={profile.imports} engineReady={engineReady} {...(folderStore ? { targetFolder: folderStore.label(folderState?.active ?? DEFAULT_FOLDER) } : {})} />
+      {options.folders ? <NewFolderDialog key={newFolder.key} open={newFolder.open} folders={options.folders} registry={datasets.registry} returnFocus={sidebarImport} onClose={() => setNewFolder((n) => ({ ...n, open: false }))} announce={announcer.announce} /> : null}
+    </>
+  );
 
   return { sidebar, drawerToggle, detail, getStarted, dialog, selectedName: entry?.relation ?? null };
 }

@@ -92,7 +92,7 @@ Folders keep the tables of different projects or tasks apart, like schemas in Sn
 
 **Working with folders**
 
-- **Create:** **New folder** in the Explorer. Names use letters, digits and underscores and start with a letter or underscore, because the name is the schema name in SQL. A new folder becomes active unless you untick that option.
+- **Create:** **+ Import → New folder…** in the Explorer. Names use letters, digits and underscores and start with a letter or underscore, because the name is the schema name in SQL. A new folder becomes active unless you untick that option.
 - **Switch:** choose a folder in the Explorer's Folders list, or in the folder menu in the editor toolbar. Results and Verdict reports from the previous folder are marked out of date.
 - **Fill:** imports go into the active folder (the Import dialog says which), and so do tables you create with `CREATE TABLE`. Two folders can each have a table with the same name.
 - **See what is where:** the Folders list shows how many tables each folder has, and the names of an inactive folder's tables, greyed out.
@@ -102,7 +102,7 @@ Folder names are kept in this browser, so the folders are still there after a re
 
 ## Bringing in data
 
-Choose **Import** in the Explorer (or **Import files** in an empty workspace) and pick one or more files. Supported formats:
+Choose **+ Import → Import dataset…** in the Explorer (or **Import files** in an empty workspace) and pick one or more files. Supported formats:
 
 | Format | Notes |
 |---|---|

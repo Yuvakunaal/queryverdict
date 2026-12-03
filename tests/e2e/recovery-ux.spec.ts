@@ -5,7 +5,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
-import { AXE_TAGS, HARNESS } from './helpers';
+import { AXE_TAGS, HARNESS, chooseImport } from './helpers';
 
 const SHOTS = process.env.QV_SHOTS ?? '';
 type Op = { id: string; kind: string; phase: string; label?: string; terminal?: { status: string; stop?: string; reason?: string } };
@@ -50,7 +50,7 @@ async function shot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 async function importFile(page: Page, file: string) {
-  await page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first().click();
+  await chooseImport(page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first());
   const dialog = page.getByRole('dialog', { name: 'Import data' });
   await dialog.getByLabel('Choose local files').setInputFiles(path.resolve('tests/fixtures/import', file));
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
@@ -122,7 +122,7 @@ test.describe('recovery UX (harness app view)', () => {
     expect(states).toContain('people:needs-reimport');
     // Import in progress when the engine is replaced: no partial table appears.
     await hold(page, 'read_csv');
-    await page.getByRole('button', { name: /^\+ Import$/ }).click();
+    await chooseImport(page.getByRole('button', { name: /^\+ Import$/ }));
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles(path.resolve('tests/fixtures/import', 'bigints.csv'));
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();
@@ -183,7 +183,7 @@ test.describe('recovery UX (harness app view)', () => {
   test('a stalled RPC during import: Cancel cannot stop it, so the engine is replaced within its bounds', async ({ page }) => {
     await ready(page);
     await page.evaluate(() => (window.__qvHarness!.engine.faults.stallRegister = true));
-    await page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first().click();
+    await chooseImport(page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first());
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles(path.resolve('tests/fixtures/import', 'people.csv'));
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();

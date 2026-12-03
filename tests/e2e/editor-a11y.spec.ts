@@ -79,7 +79,6 @@ test.describe('editor and workspace accessibility (production build)', () => {
       'History',
       'Documentation', // P-135: the in-site docs
       '+ Import', // the sidebar
-      'New folder', // P-136: the Folders section
       'Default', // the active folder's radio (one Tab stop for the group)
       'separator', // Datasets divider (named by the Datasets heading)
       'worksheet_1.sql', // the worksheet tabs

@@ -5,7 +5,7 @@
 // The editor fixture view checks the SqlEditor contract on its own.
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
-import { APP_ORIGIN, captureRequests, HARNESS, WORKSPACE } from './helpers';
+import { APP_ORIGIN, captureRequests, HARNESS, WORKSPACE, chooseImport } from './helpers';
 
 const APP_VIEW = `${HARNESS}?view=app`;
 const FIXTURE = `${HARNESS}?view=editor`;
@@ -277,7 +277,7 @@ test.describe('SQL workspace (harness app view)', () => {
   test('explorer integration: import, selecting a dataset shows it in the Dataset view; preview still bounded and explicit', async ({ page }) => {
     await ready(page);
     await type(page, 'SELECT * FROM people');
-    await page.getByRole('button', { name: '+ Import' }).click();
+    await chooseImport(page.getByRole('button', { name: '+ Import' }));
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles([fx('people.csv')]);
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();

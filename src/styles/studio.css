@@ -1165,11 +1165,6 @@
   font-weight: 600;
   letter-spacing: 0.02em;
 }
-.fd-new {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .fd-list {
   display: grid;
   gap: 2px;

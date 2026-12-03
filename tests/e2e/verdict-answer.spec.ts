@@ -3,7 +3,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
-import { AXE_TAGS, HARNESS } from './helpers';
+import { AXE_TAGS, HARNESS, chooseImport } from './helpers';
 
 const SHOTS = process.env.QV_SHOTS ?? '';
 type Rt = { queries: { run(s: string[], src: string): void; getSnapshot(): { state: { status: string; message?: string } } }; analyses: { getSnapshot(): { status: string } } };
@@ -177,7 +177,7 @@ test.describe('Verdict answer per state (P-106)', () => {
 
   test('test_datasets (README): every scenario’s row fate matches the brute-force counts; the page never scrolls', async ({ page }) => {
     await ready(page);
-    await page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first().click();
+    await chooseImport(page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first());
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles(['customers.csv', 'orders.csv', 'payments.csv'].map((f) => path.resolve('test_datasets', f)));
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();

@@ -9,7 +9,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { APP, APP_ORIGIN, AXE_TAGS, captureRequests, HARNESS, WORKSPACE } from './helpers';
+import { APP, APP_ORIGIN, AXE_TAGS, captureRequests, HARNESS, WORKSPACE, chooseImport } from './helpers';
 
 const SHOTS = process.env.QV_SHOTS ?? '';
 const EXPECTED = JSON.parse(readFileSync('tests/fixtures/demo/expected.json', 'utf8')) as {
@@ -575,7 +575,7 @@ test.describe('Codex M13 regressions', () => {
       await landing(page);
       await page.getByRole('button', { name: 'Open workspace' }).first().click();
       await expect(status(page)).toHaveText('Engine ready', { timeout: 30_000 });
-      await page.getByRole('button', { name: which, exact: true }).click();
+      await chooseImport(page.getByRole('button', { name: which, exact: true }));
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.goBack();
       await expect(page.getByRole('heading', { level: 1, name: 'Your query passed. Did your data?' })).toBeVisible();
