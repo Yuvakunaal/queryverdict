@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { QueryRun } from '../../core/query/runner';
 import type { BoundedResult } from '../../core/results/types';
 import type { QueryState } from '../../stores/queryStore';
@@ -6,6 +6,10 @@ import type { RunProgress } from '../../core/query/runner';
 import { Badge } from '../../ui/Badge';
 import { CellDetail } from './CellDetail';
 import { ResultGrid, type DetailRequest } from './ResultGrid';
+import { columnStats, sortedOrder, type SortState } from './columnView';
+import type { RowValues } from '../../core/insight/trace';
+import type { CellText } from '../../core/results/types';
+import { Button } from '../../ui/Button';
 
 const n = (v: number) => v.toLocaleString('en-US');
 const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
@@ -87,13 +91,63 @@ export interface ResultsPanelProps {
   readonly state: QueryState;
   /** Getting-started block while the workspace has no datasets and nothing ran. */
   readonly getStarted: ReactNode;
+  /** Traces a result row to its source rows (P-140); absent when tracing is unavailable. */
+  onTrace?(sql: string, row: number, values: RowValues, opener: HTMLElement): void;
 }
 
 /**
  * The Results view (M06; UI_SPECIFICATION §4): status, the bounded grid, every truncation cause,
  * display order without ORDER BY, statement outcomes, errors by phase, and nothing fabricated.
  */
-export function ResultsPanel({ state, getStarted }: ResultsPanelProps) {
+const traceValue = (c: CellText) => (c.kind === 'null' ? null : c.kind === 'text' && !c.truncated ? c.text : undefined);
+
+/** The grid with its view-only sort, the selected column's statistics and row tracing. */
+function SortableGrid({ result, caption, onDetail, onTrace }: { result: BoundedResult; caption: string; onDetail(t: DetailRequest): void; onTrace?: (row: number, opener: HTMLElement) => void }) {
+  const [sort, setSort] = useState<SortState | null>(null);
+  const [column, setColumn] = useState<number | null>(null);
+  const [rowText, setRowText] = useState('1');
+  const order = useMemo(() => sortedOrder(result, sort), [result, sort]);
+  const stats = useMemo(() => (column === null ? null : columnStats(result, column)), [result, column]);
+  // A header cycles: ascending, descending, engine order.
+  const header = (i: number) => {
+    setColumn(i);
+    setSort((s) => (s?.column !== i ? { column: i, descending: false } : !s.descending ? { column: i, descending: true } : null));
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const row = Number(rowText) - 1;
+    if (Number.isInteger(row) && row >= 0 && row < result.rows.length) onTrace?.(row, (e.currentTarget.querySelector('button') as HTMLElement));
+  };
+  const partial = Object.values(result.truncation).some(Boolean);
+  return (
+    <>
+      <ResultGrid result={result} caption={caption} onDetail={onDetail} order={order} sort={sort} onHeader={header} {...(onTrace ? { onTrace } : {})} />
+      <div className="result-foot">
+        {stats && column !== null ? (
+          <p className="result-stats">
+            <strong>{result.columns[column]?.name}</strong>: {n(stats.values)} values, {n(stats.nulls)} NULL, {n(stats.distinct)} distinct
+            {stats.min !== null ? <>, min <span className="mono">{stats.min}</span>, max <span className="mono">{stats.max}</span></> : null}
+            {stats.sum !== null ? <>, sum <span className="mono">{stats.approximate ? '≈ ' : ''}{stats.sum}</span>, average <span className="mono">≈ {stats.average}</span></> : null}
+            <span className="muted"> · {partial ? 'loaded rows only' : 'all rows'}{stats.incomplete ? ', cut values left out' : ''}</span>
+          </p>
+        ) : (
+          <p className="result-stats muted">Select a column header to sort the loaded rows and see its statistics.</p>
+        )}
+        {sort ? <Button className="btn-small" variant="quiet" onClick={() => setSort(null)}>Back to query order</Button> : null}
+        {onTrace && result.rows.length ? (
+          <form className="result-trace" onSubmit={submit}>
+            <label>
+              Source of row <input type="number" min={1} max={result.rows.length} value={rowText} onChange={(e) => setRowText(e.currentTarget.value)} className="text-input result-trace-row" />
+            </label>
+            <Button className="btn-small" type="submit">Trace</Button>
+          </form>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+export function ResultsPanel({ state, getStarted, onTrace }: ResultsPanelProps) {
   const [detail, setDetail] = useState<DetailRequest | null>(null);
   const opener = useRef<HTMLElement | null>(null);
 
@@ -167,7 +221,7 @@ export function ResultsPanel({ state, getStarted }: ResultsPanelProps) {
           </div>
         ) : (
           <>
-            <ResultGrid
+            <SortableGrid
               key={state.seq}
               result={r}
               caption={`Result of Run SQL: ${plural(r.rows.length, 'row', 'rows')}, ${plural(r.columns.length, 'column', 'columns')}`}
@@ -175,6 +229,7 @@ export function ResultsPanel({ state, getStarted }: ResultsPanelProps) {
                 opener.current = document.activeElement as HTMLElement | null;
                 setDetail(t);
               }}
+              {...(onTrace && run.statement === 'select' && !state.historical ? { onTrace: (row: number, el: HTMLElement) => onTrace(run.sql, row, (r.rows[row] ?? []).map(traceValue), el) } : {})}
             />
             <CellDetail result={r} target={detail} onClose={() => setDetail(null)} returnFocus={opener} />
           </>

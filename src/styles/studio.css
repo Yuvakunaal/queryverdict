@@ -1165,11 +1165,6 @@
   font-weight: 600;
   letter-spacing: 0.02em;
 }
-.fd-new {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .fd-list {
   display: grid;
   gap: 2px;
@@ -1313,4 +1308,13 @@
   color: var(--text);
   font: inherit;
   font-size: 13px;
+}
+
+/* Rename sits before Delete in a folder row (P-140). */
+.fd-delete.fd-rename:hover:not(:disabled) {
+  background: var(--surface-raised);
+  color: var(--action);
+}
+.fd-row:has(.fd-rename) {
+  gap: 2px;
 }

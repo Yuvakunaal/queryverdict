@@ -4,7 +4,7 @@
 // queries the table. Known answers are written here by hand, never read back from the engine.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { AXE_TAGS, HARNESS } from './helpers';
+import { AXE_TAGS, HARNESS, chooseImport } from './helpers';
 
 const APP_VIEW = `${HARNESS}?view=app`;
 
@@ -24,7 +24,7 @@ async function openDialog(page: Page) {
   // Below 900 px "+ Import" sits in the datasets drawer: open it first when no Import control shows.
   const visible = page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).filter({ visible: true });
   if (!(await visible.count())) await page.locator('button[aria-controls="datasets-panel"]').click();
-  await visible.first().click();
+  await chooseImport(visible.first());
   return page.getByRole('dialog', { name: 'Import data' });
 }
 

@@ -7,7 +7,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { AXE_TAGS, WORKSPACE } from './helpers';
+import { AXE_TAGS, WORKSPACE, chooseImport } from './helpers';
 
 const SHOTS = process.env.QV_SHOTS ?? '';
 const EXPECTED = JSON.parse(readFileSync('tests/fixtures/demo/expected.json', 'utf8')) as { query: string; output: { sortedRows: (number | string)[][] } };
@@ -133,7 +133,7 @@ test.describe('Studio (production build)', () => {
     if (await keep.isDisabled()) test.skip(true, 'This browser has no writable private file storage');
     await keep.check();
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: '+ Import' }).click();
+    await chooseImport(page.getByRole('button', { name: '+ Import' }));
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles('tests/fixtures/import/people.csv');
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();

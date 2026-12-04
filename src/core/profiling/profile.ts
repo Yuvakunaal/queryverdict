@@ -22,6 +22,7 @@ import {
   classifyType, columnStatsSql, columnsSql, COLUMN_STATS_WIDTH, HISTOGRAM_BINS, histogramSql, identitySql, isFloatType, isNumericClass,
   MAX_PROFILED_COLUMNS, momentsSql, MOMENTS_WIDTH, summarySql, TOP_VALUES, topValuesSql, VALUE_CHARS, type TableLocation, type TypeClass,
 } from './sql';
+import { FLAG_COLUMNS, parseTextFlags, textFlagsSql, type TextFlags } from './flags';
 
 export interface ProfileStamp {
   readonly generation: Generation;
@@ -84,6 +85,8 @@ export interface ColumnProfile {
   readonly topValuesCapped: boolean;
   /** Numeric columns with at least one finite value. */
   readonly histogram: Histogram | null;
+  /** Text columns: data-quality counts; null when not applicable or not read (P-140). */
+  readonly flags?: TextFlags | null;
 }
 
 export interface DatasetProfile {
@@ -235,7 +238,8 @@ async function body(lease: Lease, session: EngineSession, target: TableLocation,
     const numeric = isNumericClass(cls) && stats[0]?.[1] !== '0';
     const moments = numeric ? await tolerant(lease, momentsSql(target, c.name, c.type), { columns: MOMENTS_WIDTH, exactRows: 1, maxRows: 1 }) : null;
     const hist = numeric ? await tolerant(lease, histogramSql(target, c.name), { columns: 5, exactRows: HISTOGRAM_BINS, maxRows: HISTOGRAM_BINS, maxBytes }) : null;
-    columns.push(parseColumn(c, stats, top, moments, hist));
+    const read = cls === 'text' ? await tolerant(lease, textFlagsSql(target, c.name), { columns: FLAG_COLUMNS, maxRows: 1, maxBytes }) : null;
+    columns.push({ ...parseColumn(c, stats, top, moments, hist), flags: read?.ok ? parseTextFlags(read.rows) : null });
   }
   return {
     relation: target.relation,

@@ -70,7 +70,7 @@ A few things are kept in your browser so a reload doesn't lose your work. Every 
 | **Activity bar** (left edge) | Explorer, Worksheets, Profiler, Verdict, Query Flow, Data quality rules, History |
 | **Sidebar** | The panel for the chosen activity, such as the folders and the active folder's tables in Explorer |
 | **Editor** | Worksheet tabs, the toolbar (Run SQL, Analyze, Format, Save, Clear, More, the active folder) and the SQL editor |
-| **Output** | Results, Chart, Verdict, Query Flow, Dataset, Execution Details, Messages, and the Export menu |
+| **Output** | Results, Chart, Verdict, Checks, Query Flow, Dataset, Execution Details, Messages, and the Export menu |
 | **Inspector** (right) | The latest query, the Verdict headline, rules and resources, or the details of whatever you selected |
 | **Status bar** | Engine state, the last announcement, dataset count, last query time and the result limit |
 
@@ -92,17 +92,19 @@ Folders keep the tables of different projects or tasks apart, like schemas in Sn
 
 **Working with folders**
 
-- **Create:** **New folder** in the Explorer. Names use letters, digits and underscores and start with a letter or underscore, because the name is the schema name in SQL. A new folder becomes active unless you untick that option.
+- **Create:** **+ Import → New folder…** in the Explorer. Names use letters, digits and underscores and start with a letter or underscore, because the name is the schema name in SQL. A new folder becomes active unless you untick that option.
 - **Switch:** choose a folder in the Explorer's Folders list, or in the folder menu in the editor toolbar. Results and Verdict reports from the previous folder are marked out of date.
 - **Fill:** imports go into the active folder (the Import dialog says which), and so do tables you create with `CREATE TABLE`. Two folders can each have a table with the same name.
 - **See what is where:** the Folders list shows how many tables each folder has, and the names of an inactive folder's tables, greyed out.
+- **Rename:** the pencil icon next to a folder. SQL that names the old folder must be updated. Default cannot be renamed, and a name that differs only in capital letters is not a new name.
+- **Move a table:** select it in the Explorer, then **Move to folder…**. DuckDB cannot move tables between schemas or rename a schema, so tables are copied, the copy is compared (columns, types, comments and row count), and only then is the original removed, all in one transaction. Anything a copy would lose or break is refused, and nothing changes: constraints, column defaults, indexes and generated columns; for a folder rename, any view, macro, sequence or custom type in the folder; for a move, a view or macro beside the table that refers to it, and custom types of the folder that its columns use. Table and column comments are kept.
 - **Delete:** the bin icon next to a folder, after a confirmation. Its tables are removed from this session; your original files are not touched. Default cannot be deleted.
 
 Folder names are kept in this browser, so the folders are still there after a reload. Their tables come back only when **Keep imported datasets in this browser** is on (see [Keeping your work](#keeping-your-work)), and each one returns to its own folder. Data quality rules belong to the folder of their table and are checked only while that folder is active.
 
 ## Bringing in data
 
-Choose **Import** in the Explorer (or **Import files** in an empty workspace) and pick one or more files. Supported formats:
+Choose **+ Import → Import dataset…** in the Explorer (or **Import files** in an empty workspace) and pick one or more files. Supported formats:
 
 | Format | Notes |
 |---|---|
@@ -119,6 +121,10 @@ Choose **Import** in the Explorer (or **Import files** in an empty workspace) an
 - Pasted data goes through the same import as files: the same strict reading, the same naming rules and the same size limits, counted in UTF-8 bytes. Nothing is converted: semicolon and pipe text is read by DuckDB with that separator.
 
 Each file becomes a table in the active folder, named after the file. The dialog shows the proposed name for each file and lets you change it. If a proposed name is taken by the time the import runs, a number is added and the final name is shown; a name you typed yourself is never changed silently. An import is all-or-nothing: if it fails or is cancelled, no partial table is left behind.
+
+**Column types.** Under an imported table's schema, **Explain column types** says why each column has its type, from exact counts over every value: leading zeros kept as text, decimals kept exact, decimal commas, whole numbers beyond 64 bits, spaces and empty strings.
+
+**Likely relationships.** With two or more tables in the folder, **Find likely relationships** measures which identifier columns link which tables: how many values match on each side, whether either side is unique (one-to-one, many-to-one or many-to-many), and differing types. **Write join** opens a join of the two in a new worksheet. These are suggestions, not declared keys.
 
 Select a table in the Explorer to open it in the **Dataset** view:
 
@@ -138,6 +144,8 @@ The editor speaks DuckDB SQL. It works like a database client, not a notebook:
 - **Worksheets** are tabs. Double-click a tab or press F2 to rename it, use **New** for another, and × to close one. Closing a worksheet with unsaved changes asks first (you can turn this off in Settings).
 - **More** (the ⋯ button) has Run all statements, Copy query, Download .sql and Rename worksheet.
 - **History** lists your latest 200 Run SQL and Analyze actions with their results, while recording is on. Open an entry to reuse its SQL in a new worksheet.
+
+In the result grid, choose a column header to sort the loaded rows and see that column's statistics (values, NULLs, distinct, minimum, maximum, sum); sorting changes only what you see. Leading and trailing spaces are highlighted. **Source of row … Trace**, or a click on a row number, shows the source rows behind a result row, and marks a source row that appears more than once (so a total counts it again). When several source rows could produce the values shown, they are labelled **candidates**: the data cannot say which one it was. Rows of set operations (UNION and the like), ROLLUP or grouping sets, window functions or QUALIFY, and of an ungrouped query with LIMIT, OFFSET or DISTINCT are not traced, and neither is a query whose joins are over the pair limit or cannot be sized first.
 
 Results show up to 1,000 rows. When a limit applies, the result says which one and how many rows were not shown. NULL and the empty string are shown differently. Long-running work can be cancelled from the toolbar, the status bar or the inspector.
 
@@ -234,6 +242,17 @@ Expectations turn "this join looks odd" into "this join breaks my rule". Declare
 
 Each outcome is **held**, **violated** (with the evidence) or **unchecked** (with the reason). Expectations last for this tab; they are not kept after a reload.
 
+## Query checks
+
+Verdict proves one join exactly. **Query checks** look at the whole query: CTEs, subqueries in FROM, every join, WHERE, grouping, HAVING, QUALIFY, DISTINCT, set operations and LIMIT. They run by themselves after an Analyze whose Verdict finished (not after one that was cancelled, hit a limit or failed), or when you choose **Check query** in the **Checks** tab. If you run or analyze something else while they are still working, they stop so that your action does not wait. They count rows with DuckDB at each step.
+
+- **Findings** are **suspicious patterns** (often a mistake) or **observations**, never confirmed errors. Examples: totals that count a row twice (with the exact once-per-row figure), a WHERE clause that removes the rows a LEFT JOIN kept, `NOT IN` meeting a NULL, `= NULL`, keys that would match after trimming spaces or ignoring case, groups spelled several ways, repeated identifiers in a lookup table, many-to-many joins, text joined to numbers, `TRY_CAST` values that became NULL, `LIMIT` without `ORDER BY`, DISTINCT hiding copies, AVG skipping NULLs, and where an empty result lost its last rows.
+- **Row journey** shows how many rows each step produced. **Row flow** opens each step with samples of the rows kept, rejected, unknown or unmatched.
+- **Coverage** lists what was checked and what was not. A report with no findings is not proof the result is right. For example, a join with a condition besides its key equalities is not judged for many-to-many, lookup or near-miss keys; casts inside CASE, COALESCE, aggregates or windows are not counted; and floating-point totals are compared with a tolerance of one part in 10¹² (integers and decimals exactly).
+- Queries that cannot be repeated faithfully (random samples, volatile functions, views, file table functions) are not checked, and say so. The checks run under Analyze's time and size limits and can be cancelled.
+
+**Practice traps** (the empty workspace, or the command palette) loads a small synthetic shop into the folder `practice_shop` and offers eleven common mistakes, each as a broken query beside its fix, with the checks run on whichever you open.
+
 ## Query Flow
 
 **Query Flow** draws the analysed join as a diagram:
@@ -254,6 +273,8 @@ The **Profiler** describes one table, column by column (up to 200 columns):
 - the most common values;
 - for numeric columns, the mean, median and standard deviation, and a 12-bin histogram.
 
+**Data-quality flags** list what often breaks joins and totals: text with leading or trailing spaces, placeholders such as `N/A` or `unknown` stored as data, one value spelled several ways, and a column named like the table's identifier whose values repeat.
+
 Nothing runs until you choose **Profile** or **Refresh**. Counts are exact, computed by DuckDB over every row. Select a column to see its details in the inspector. The profile exports as JSON or Markdown.
 
 ## Data quality rules
@@ -272,6 +293,8 @@ Choose **Evaluate** on a rule, or **Evaluate all**. Each rule shows **Satisfied*
 ## Charts and exports
 
 **Chart** plots the loaded result as bars, horizontal bars or a line, with up to 50 categories. Pick the X column and up to four numeric Y columns, and optionally sum Y by X. Identifier columns such as `order_id` are never picked for you, because charting them measures nothing.
+
+**Export** also **copies** the loaded result, as TSV (pastes into a spreadsheet) or as a Markdown table (the first 200 rows).
 
 **Export** downloads:
 - the loaded result as CSV, TSV or JSON. In CSV and TSV, NULL is an empty field and the empty string is `""`. When a limit cut the result off, the menu item says only the loaded rows are exported, and the JSON file records it; the CSV file holds only the rows;
@@ -359,6 +382,8 @@ A `.qvcase` file can be up to 25 MiB, and up to 64 MiB once unpacked.
 
 | Group | Setting | Default |
 |---|---|---|
+| Appearance | Accent colour (cobalt, teal, plum, rust or graphite) | Cobalt |
+| Appearance | Striped result rows | Off |
 | Editor | Font size (12 to 20 px) | 14 px |
 | Editor | Show line numbers | On |
 | Editor | Wrap long lines by default | Off |
@@ -389,6 +414,8 @@ Everything can be done from the keyboard. On Windows and Linux, read Ctrl for �
 | Show or hide the sidebar | ⌘ B |
 | Show or hide the inspector | ⌘ ⌥ I |
 | Rename worksheet | F2 |
+| Comment or uncomment lines | ⌘ / |
+| Duplicate line | ⌘ D |
 | Accept or dismiss a suggestion | Return / Esc |
 | Leave the editor | Tab (Shift Tab goes back) |
 | Undo / Redo | ⌘ Z / ⌘ Shift Z (Ctrl Z / Ctrl Y elsewhere) |

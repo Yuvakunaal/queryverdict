@@ -12,6 +12,7 @@ import { createMessageStore, levelOf, type MessageStore } from '../stores/messag
 import { createWorksheetStore, type WorksheetStorage, type WorksheetStore } from '../stores/worksheetStore';
 import type { WorkspaceStore } from '../stores/workspaceStore';
 import { createProfilerStore, type ProfilerStore } from '../stores/profilerStore';
+import { createChecksStore, type ChecksStore } from '../stores/checksStore';
 import { createQualityStore, type QualityStore } from '../stores/qualityStore';
 import { createDatasetKeeper, type DatasetKeeper } from '../stores/datasetKeeper';
 import type { DemoStore } from '../stores/demoStore';
@@ -31,6 +32,8 @@ export interface StudioUi {
   readonly palette: boolean;
   /** The dataset shown in the Profiler (choosing one starts no work). */
   readonly profilerDataset: string | null;
+  /** The practice trap gallery is open (P-140). */
+  readonly practice: boolean;
 }
 
 export interface StudioUiStore extends Store<StudioUi> {
@@ -40,10 +43,11 @@ export interface StudioUiStore extends Store<StudioUi> {
   select(s: Selection): void;
   setPalette(open: boolean): void;
   setProfilerDataset(relation: string | null): void;
+  setPractice(open: boolean): void;
 }
 
 export function createStudioUi(initial: Partial<StudioUi> = {}): StudioUiStore {
-  const store = createStore<StudioUi>({ activity: 'explorer', sidebar: true, inspector: true, selection: null, palette: false, profilerDataset: null, ...initial });
+  const store = createStore<StudioUi>({ activity: 'explorer', sidebar: true, inspector: true, selection: null, palette: false, profilerDataset: null, practice: false, ...initial });
   const patch = (p: Partial<StudioUi>) => store.set({ ...store.getSnapshot(), ...p });
   return {
     getSnapshot: store.getSnapshot,
@@ -60,6 +64,7 @@ export function createStudioUi(initial: Partial<StudioUi> = {}): StudioUiStore {
     select: (selection) => patch({ selection, ...(selection ? { inspector: true } : {}) }),
     setPalette: (palette) => patch({ palette }),
     setProfilerDataset: (profilerDataset) => patch({ profilerDataset }),
+    setPractice: (practice) => patch({ practice }),
   };
 }
 
@@ -71,6 +76,8 @@ export interface Studio {
   /** Column profiler and data quality rules, created by connectStudio (they need the engine session). */
   profiler: ProfilerStore | null;
   quality: QualityStore | null;
+  /** Query checks and row tracing (P-140). */
+  checks: ChecksStore | null;
   /** Opt-in copies of imported datasets kept across reloads (P-129); null without storage. */
   keeper: DatasetKeeper | null;
   /** Folders and the active one (P-136), created by connectStudio before the engine starts work. */
@@ -80,7 +87,7 @@ export interface Studio {
 }
 
 export function createStudio(storage: WorksheetStorage | null, ui: Partial<StudioUi> = {}): Studio {
-  return { worksheets: createWorksheetStore(storage), history: createHistoryStore(storage), messages: createMessageStore(), ui: createStudioUi(ui), profiler: null, quality: null, keeper: null, folders: null, cases: createCaseStore() };
+  return { worksheets: createWorksheetStore(storage), history: createHistoryStore(storage), messages: createMessageStore(), ui: createStudioUi(ui), profiler: null, quality: null, checks: null, keeper: null, folders: null, cases: createCaseStore() };
 }
 
 /**
@@ -97,6 +104,7 @@ export function connectStudio(runtime: EngineRuntime, workspace: WorkspaceStore,
     // Folders first: the session applies them before its first operation (P-136).
     studio.folders ??= createFolderStore(runtime.session, keep?.storage ?? null);
     studio.profiler ??= createProfilerStore(runtime.session, runtime.profile);
+    studio.checks ??= createChecksStore(runtime.session, runtime.profile);
     studio.quality ??= createQualityStore({
       session: runtime.session, profile: runtime.profile, datasets: () => runtime.datasets.registry.getSnapshot(),
       folder: () => ({ active: runtime.session?.activeFolder ?? DEFAULT_SCHEMA, label: (n: string) => folderLabel(n) }),
@@ -121,6 +129,17 @@ export function connectStudio(runtime: EngineRuntime, workspace: WorkspaceStore,
       activeId = s.activeId;
       workspace.setSql(worksheets.active().sql);
     }
+  });
+
+  // A new Run SQL or Analyze never waits behind background checks: they are stopped (the Checks
+  // tab says so and offers to check again).
+  let lastRequest = Math.max(workspace.getSnapshot().lastAnalyze?.seq ?? -1, workspace.getSnapshot().lastRun?.seq ?? -1);
+  const offChecks = workspace.subscribe(() => {
+    const s = workspace.getSnapshot();
+    const seq = Math.max(s.lastAnalyze?.seq ?? -1, s.lastRun?.seq ?? -1);
+    if (seq === lastRequest) return;
+    lastRequest = seq;
+    studio.checks?.supersede();
   });
 
   // Profile outcomes go to the one status region (P-082), like every other operation.
@@ -168,6 +187,10 @@ export function connectStudio(runtime: EngineRuntime, workspace: WorkspaceStore,
     const status: HistoryStatus = s.terminal.status === 'ok' ? 'completed' : s.terminal.status === 'error' ? 'error' : s.terminal.status === 'cancelled' ? 'cancelled' : s.terminal.status === 'refused' ? 'refused' : 'stale';
     const summary = report ? answerFor(report, view.current, view.historicalReason).headline : s.terminal.status === 'error' ? s.terminal.message : s.terminal.status === 'refused' ? s.terminal.reason : undefined;
     history.add({ kind: 'analyze', sql: s.sql, status, worksheet: worksheets.active().name, ...(summary ? { summary } : {}) });
+    // A finished Verdict is followed by Query checks on the same SQL (P-140). Nothing more runs
+    // after a cancelled, stale, failed or limit-stopped analysis; an unsupported join still gets the
+    // whole-query checks. They are not announced, so the Verdict's outcome stays in the status.
+    if (s.terminal.status === 'ok' && report && !['cancelled', 'stale', 'budget-exhausted', 'query-failed'].includes(report.status)) studio.checks?.check(s.sql);
   });
 
   // The status region's announcements, with a time and a level.
@@ -183,6 +206,8 @@ export function connectStudio(runtime: EngineRuntime, workspace: WorkspaceStore,
 
   return () => {
     offProfiler();
+    offChecks();
+    studio.checks?.dispose();
     studio.profiler?.dispose();
     studio.quality?.dispose();
     studio.keeper?.dispose();

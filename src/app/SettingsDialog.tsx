@@ -6,7 +6,7 @@ import { formatBytes } from '../features/explorer/model';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import type { ThemeChoice } from '../stores/uiPrefsStore';
-import { DEFAULTS, EDITOR_FONT_SIZES, effectiveResultRows, EXPORT_FORMATS, NULL_DISPLAYS, RESULT_ROWS, type NullDisplay, type Settings, type SettingsStore } from '../stores/settingsStore';
+import { DEFAULTS, EDITOR_FONT_SIZES, effectiveResultRows, EXPORT_FORMATS, NULL_DISPLAYS, RESULT_ROWS, type NullDisplay, type Settings, type SettingsStore, ACCENTS, type Accent } from '../stores/settingsStore';
 
 const OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -139,6 +139,33 @@ function PreferenceGroups({ settings, announce, maxResultRows }: { settings: Set
   );
 }
 
+const ACCENT_LABELS: Record<Accent, string> = { cobalt: 'Cobalt', teal: 'Teal', plum: 'Plum', rust: 'Rust', graphite: 'Graphite' };
+
+/** Accent colour (buttons, links, selection) and striped result rows. */
+function AppearanceGroup({ settings, announce }: { settings: SettingsStore; announce?: (message: string) => void }) {
+  const s = useSyncExternalStore(settings.subscribe, settings.getSnapshot);
+  return (
+    <fieldset className="radio-group settings-group set-section">
+      <legend>Appearance</legend>
+      <fieldset className="set-accents">
+        <legend>Accent colour</legend>
+        {ACCENTS.map((a) => (
+          <label key={a} className="set-accent" data-swatch={a}>
+            <input type="radio" name="accent" checked={s.accent === a} onChange={() => {
+              if (settings.set('accent', a)) announce?.(`${ACCENT_LABELS[a]} accent colour.`);
+            }} />
+            <span className="set-swatch" aria-hidden="true" />
+            {ACCENT_LABELS[a]}
+          </label>
+        ))}
+      </fieldset>
+      <CheckRow id="set-striped" label="Striped result rows" hint="Shades every other row of the result grid." checked={s.stripedRows} onChange={(v) => {
+        if (settings.set('stripedRows', v)) announce?.(`Striped result rows ${on(v)}.`);
+      }} />
+    </fieldset>
+  );
+}
+
 const noHistory = { subscribe: () => () => undefined, getSnapshot: () => null };
 
 /** Settings (docs/UI_SPECIFICATION.md §7). The theme is remembered in this browser (P-124); layout lasts for this tab. */
@@ -165,6 +192,7 @@ export function SettingsDialog({ open, theme, onThemeChange, onLayoutPreset, onC
           </label>
         ))}
       </fieldset>
+      {settings ? <AppearanceGroup settings={settings} announce={announce} /> : null}
       {settings ? <PreferenceGroups settings={settings} announce={announce} maxResultRows={maxResultRows} /> : null}
       <fieldset className="radio-group settings-group">
         <legend>Layout</legend>

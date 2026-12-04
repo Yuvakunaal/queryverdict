@@ -13,6 +13,7 @@ import { FileImporter, type ImportRecorder } from './importer';
 import { quoteIdent } from './naming';
 import { mergeCatalog } from './reconcile';
 import { beginOwnTransaction } from './transaction';
+import { relocateOperation, type Moved, type Relocation } from './relocate';
 import type { CatalogColumn, CatalogObject, CatalogSnapshot, DatasetEntry, DatasetFormat, DatasetRegistry, FileOrigin, FolderSummary, PastedDelimiter, TrackedImport } from './types';
 
 const OBJECTS_SQL = `SELECT 'table'::VARCHAR, database_name::VARCHAR, schema_name::VARCHAR, table_name::VARCHAR, table_oid::VARCHAR, temporary::VARCHAR, (coalesce(sql, '') ILIKE '%GENERATED%')::VARCHAR FROM duckdb_tables() WHERE NOT internal
@@ -239,6 +240,27 @@ class Registry implements DatasetRegistry, ImportRecorder {
       return r;
     });
     return { id: h.id, kind: h.kind, get generation() { return h.generation; }, result, cancel: () => h.cancel() };
+  }
+
+  /**
+   * Renames a folder or moves one table (P-140), keeping each imported table's File record with it.
+   * `onCommitted` runs synchronously after the commit, before the next operation.
+   */
+  relocate(r: Relocation, onCommitted: (moved: readonly Moved[]) => void): OperationHandle<readonly Moved[]> {
+    const epochBefore = () => this.session.epoch;
+    let before = epochBefore();
+    return relocateOperation(this.session, this.bounds(), r, (moved) => {
+      before = epochBefore();
+      for (const m of moved) {
+        const key = keyOf(r.from, m.relation);
+        const t = this.tracked.get(key);
+        if (!t || t.identity.oid !== m.previousOid) continue;
+        this.tracked.delete(key);
+        // The copy holds the same rows: a count that was exact stays exact after the data epoch advances.
+        this.tracked.set(keyOf(m.schema, m.relation), { ...t, identity: { database: m.database, schema: m.schema, oid: m.oid }, rowCountEpoch: t.rowCountEpoch === before ? ((before + 1) as typeof before) : t.rowCountEpoch });
+      }
+      onCommitted(moved);
+    });
   }
 
   reimport(relation: string): OperationHandle<DatasetEntry> {

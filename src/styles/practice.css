@@ -1,0 +1,37 @@
+/* Practice traps (P-140). */
+.trap-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--space-3);
+  max-height: 55vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trap {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.trap h3 {
+  margin: 0;
+  font-size: var(--text-ui);
+  font-weight: 600;
+}
+.trap p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
+.trap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

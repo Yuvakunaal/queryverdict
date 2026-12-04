@@ -15,6 +15,7 @@ export type NullDisplay = 'NULL' | '∅' | 'null' | 'blank';
 export type ResultRows = 100 | 500 | 1000;
 export type ExportFormat = 'csv' | 'tsv' | 'json';
 export type StartView = 'landing' | 'workspace';
+export type Accent = 'cobalt' | 'teal' | 'plum' | 'rust' | 'graphite';
 
 export interface Settings {
   // Editor
@@ -36,6 +37,9 @@ export interface Settings {
   readonly startView: StartView;
   readonly showSidebar: boolean;
   readonly showInspector: boolean;
+  // Appearance
+  readonly accent: Accent;
+  readonly stripedRows: boolean;
 }
 
 export const SETTINGS_STORAGE_KEY = 'queryverdict.settings';
@@ -43,6 +47,7 @@ export const SETTINGS_STORAGE_KEY = 'queryverdict.settings';
 export const EDITOR_FONT_SIZES = { min: 12, max: 20 } as const;
 export const NULL_DISPLAYS: readonly NullDisplay[] = ['NULL', '∅', 'null', 'blank'];
 export const RESULT_ROWS: readonly ResultRows[] = [100, 500, 1000];
+export const ACCENTS: readonly Accent[] = ['cobalt', 'teal', 'plum', 'rust', 'graphite'];
 export const EXPORT_FORMATS: readonly ExportFormat[] = ['csv', 'tsv', 'json'];
 
 /** Today's behaviour: 14 px editor text (--text-ui), NULL shown as "NULL", up to 1,000 rows, and so on. */
@@ -62,6 +67,8 @@ export const DEFAULTS: Settings = Object.freeze({
   startView: 'landing',
   showSidebar: true,
   showInspector: true,
+  accent: 'cobalt',
+  stripedRows: false,
 });
 
 const oneOf = <T>(values: readonly T[]) => (v: unknown): v is T => values.includes(v as T);
@@ -84,6 +91,8 @@ const VALID: { readonly [K in keyof Settings]: (v: unknown) => v is Settings[K] 
   startView: oneOf<StartView>(['landing', 'workspace']),
   showSidebar: bool,
   showInspector: bool,
+  accent: oneOf(ACCENTS),
+  stripedRows: bool,
 };
 
 const KEYS = Object.keys(DEFAULTS) as (keyof Settings)[];

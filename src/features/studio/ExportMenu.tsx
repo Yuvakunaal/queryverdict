@@ -3,7 +3,7 @@ import type { QueryState } from '../../stores/queryStore';
 import type { ReportView } from '../../stores/reportStore';
 import { MenuButton } from '../../ui/MenuButton';
 import { downloadText } from '../export/download';
-import { CSV_MIME, JSON_MIME, resultFilename, resultToCsv, resultToJson, resultToTsv, TSV_MIME } from '../export/resultExport';
+import { CSV_MIME, JSON_MIME, MARKDOWN_ROWS, resultFilename, resultToCsv, resultToJson, resultToMarkdownTable, resultToTsv, TSV_MIME } from '../export/resultExport';
 import { MARKDOWN_MIME, REPORT_JSON_MIME, reportFilename, reportToJson, reportToMarkdown } from '../export/reportExport';
 import { useSettings } from '../settings/context';
 import { EXPORT_FORMATS, type ExportFormat } from '../../stores/settingsStore';
@@ -42,6 +42,17 @@ export function ExportMenu({ query, report, announce }: { query: QueryState; rep
       done('JSON');
     } },
   };
+  // Copies go to the clipboard only on this explicit choice (nothing leaves the device).
+  const copy = (text: string, what: string) => {
+    const failed = () => announce(`Not copied: the browser did not allow writing to the clipboard.`);
+    if (!navigator.clipboard) return failed();
+    navigator.clipboard.writeText(text).then(() => announce(what), failed);
+  };
+  const loaded = result ? `${result.rows.length.toLocaleString('en-US')} ${partial ? 'loaded ' : ''}rows` : '';
+  const copyItems: MenuItem[] = [
+    { label: 'Copy result as TSV (paste into a spreadsheet)', disabled: !result, run: () => result && copy(resultToTsv(result, { header: exportHeader }), `Copied ${loaded} as TSV.`) },
+    { label: 'Copy result as Markdown table', disabled: !result, run: () => result && copy(resultToMarkdownTable(result), `Copied ${result.rows.length > MARKDOWN_ROWS ? `the first ${MARKDOWN_ROWS} of ${loaded}` : loaded} as a Markdown table.`) },
+  ];
   // The default format first, then the others in their usual order (CSV, TSV, JSON).
   const order = [exportFormat, ...EXPORT_FORMATS.filter((f) => f !== exportFormat)];
   return (
@@ -51,6 +62,7 @@ export function ExportMenu({ query, report, announce }: { query: QueryState; rep
       align="end"
       items={[
         ...order.map((f) => resultItems[f]),
+        ...copyItems,
         { label: rep ? 'Verdict report (Markdown)' : 'Verdict report (not analyzed)', disabled: !rep, run: () => {
           if (!rep) return;
           downloadText(reportFilename(rep, 'md'), reportToMarkdown(rep, opts), MARKDOWN_MIME);

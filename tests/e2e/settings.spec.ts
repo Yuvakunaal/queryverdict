@@ -57,7 +57,7 @@ test.describe('Settings (production build)', () => {
   test('groups in order, controls labelled, nothing stored until a change, axe in light and dark', async ({ page }) => {
     await ready(page);
     const d = await openSettings(page);
-    await expect(d.locator('legend')).toHaveText(['Theme', 'Editor', 'Results', 'Exports', 'Behaviour', 'Layout', 'Kept in this browser']);
+    await expect(d.locator('legend')).toHaveText(['Theme', 'Appearance', 'Accent colour', 'Editor', 'Results', 'Exports', 'Behaviour', 'Layout', 'Kept in this browser']);
     for (const name of ['Font size', 'Keyword case', 'Row density', 'Show NULL as', 'Rows to load', 'Default format', 'Start on']) await expect(d.getByRole('combobox', { name })).toBeVisible();
     for (const name of ['Show line numbers', 'Wrap long lines by default', 'Suggest tables, columns and keywords', 'Group digits in numbers (1,234,567)', 'Include a header row in CSV and TSV', 'Ask before closing unsaved worksheets', 'Show the sidebar', 'Show the inspector']) await expect(d.getByRole('checkbox', { name })).toBeVisible();
     // The defaults reproduce the earlier behaviour.

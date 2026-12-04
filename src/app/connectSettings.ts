@@ -21,13 +21,22 @@ export function startHash(hash: string, s: Settings): string | null {
   return (hash === '' || hash === '#') && s.startView === 'workspace' ? WORKSPACE_HASH : null;
 }
 
+/** The accent colour is a root attribute the stylesheet reads (cobalt is the stylesheet's own). */
+export function applyAppearance(s: Pick<Settings, 'accent'>, root: { dataset: DOMStringMap } | null = typeof document === 'undefined' ? null : document.documentElement): void {
+  if (!root) return;
+  if (s.accent === 'cobalt') delete root.dataset.accent;
+  else root.dataset.accent = s.accent;
+}
+
 /** Connects the settings to the runtime and the open workspace; returns a function that disconnects. */
 export function connectSettings(settings: SettingsStore, targets: { runtime: Pick<EngineRuntime, 'setResultRows'>; workspace?: Pick<WorkspaceStore, 'setWrap'>; ui?: Pick<StudioUiStore, 'toggleSidebar' | 'toggleInspector'> }): () => void {
   let prev = settings.getSnapshot();
   targets.runtime.setResultRows(prev.resultRows);
+  applyAppearance(prev);
   return settings.subscribe(() => {
     const s = settings.getSnapshot();
     if (s.resultRows !== prev.resultRows) targets.runtime.setResultRows(s.resultRows);
+    if (s.accent !== prev.accent) applyAppearance(s);
     if (s.wrapByDefault !== prev.wrapByDefault) targets.workspace?.setWrap(s.wrapByDefault);
     if (s.showSidebar !== prev.showSidebar) targets.ui?.toggleSidebar(s.showSidebar);
     if (s.showInspector !== prev.showInspector) targets.ui?.toggleInspector(s.showInspector);

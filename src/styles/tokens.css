@@ -129,3 +129,107 @@
     --sql-comment: #a4b2c7;
   }
 }
+
+/* Accent colours (Settings → Appearance). Cobalt is the default above. Each pair keeps at least
+   4.5:1 contrast for accent text and for white text on the filled accent. */
+:root[data-accent='teal'] {
+  --action: #0b6a6e;
+  --action-fill: #0b6a6e;
+  --focus: #0b6a6e;
+  --on-action: #ffffff;
+  --on-action-fill: #ffffff;
+}
+:root[data-accent='plum'] {
+  --action: #6d3290;
+  --action-fill: #6d3290;
+  --focus: #6d3290;
+  --on-action: #ffffff;
+  --on-action-fill: #ffffff;
+}
+:root[data-accent='rust'] {
+  --action: #9c3f16;
+  --action-fill: #9c3f16;
+  --focus: #9c3f16;
+  --on-action: #ffffff;
+  --on-action-fill: #ffffff;
+}
+:root[data-accent='graphite'] {
+  --action: #3c3c38;
+  --action-fill: #3c3c38;
+  --focus: #3c3c38;
+  --on-action: #ffffff;
+  --on-action-fill: #ffffff;
+}
+:root[data-theme='dark'][data-accent='teal'] {
+  --action: #7fd6d9;
+  --action-fill: #0f6e72;
+  --focus: #7fd6d9;
+  --on-action: #06282a;
+  --on-action-fill: #ffffff;
+}
+:root[data-theme='dark'][data-accent='plum'] {
+  --action: #d3b0f5;
+  --action-fill: #7b45a8;
+  --focus: #d3b0f5;
+  --on-action: #24103a;
+  --on-action-fill: #ffffff;
+}
+:root[data-theme='dark'][data-accent='rust'] {
+  --action: #f5b08c;
+  --action-fill: #a8481c;
+  --focus: #f5b08c;
+  --on-action: #331406;
+  --on-action-fill: #ffffff;
+}
+:root[data-theme='dark'][data-accent='graphite'] {
+  --action: #d9d7cf;
+  --action-fill: #5a5a53;
+  --focus: #d9d7cf;
+  --on-action: #1b1b18;
+  --on-action-fill: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme])[data-accent='teal'] {
+    --action: #7fd6d9;
+    --action-fill: #0f6e72;
+    --focus: #7fd6d9;
+    --on-action: #06282a;
+    --on-action-fill: #ffffff;
+  }
+  :root:not([data-theme])[data-accent='plum'] {
+    --action: #d3b0f5;
+    --action-fill: #7b45a8;
+    --focus: #d3b0f5;
+    --on-action: #24103a;
+    --on-action-fill: #ffffff;
+  }
+  :root:not([data-theme])[data-accent='rust'] {
+    --action: #f5b08c;
+    --action-fill: #a8481c;
+    --focus: #f5b08c;
+    --on-action: #331406;
+    --on-action-fill: #ffffff;
+  }
+  :root:not([data-theme])[data-accent='graphite'] {
+    --action: #d9d7cf;
+    --action-fill: #5a5a53;
+    --focus: #d9d7cf;
+    --on-action: #1b1b18;
+    --on-action-fill: #ffffff;
+  }
+}
+[data-swatch='teal'] {
+  --swatch: #0b6a6e;
+}
+[data-swatch='plum'] {
+  --swatch: #6d3290;
+}
+[data-swatch='rust'] {
+  --swatch: #9c3f16;
+}
+[data-swatch='graphite'] {
+  --swatch: #3c3c38;
+}
+[data-swatch='cobalt'] {
+  --swatch: #254db5;
+}

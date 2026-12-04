@@ -70,3 +70,36 @@
   padding: 0;
   background: transparent;
 }
+
+.set-accents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  border: 0;
+}
+.set-accents legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-label);
+}
+.set-accent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  cursor: pointer;
+}
+.set-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--swatch);
+  border: 1px solid var(--control-border);
+}
+@media (forced-colors: active) {
+  .set-swatch {
+    forced-color-adjust: none;
+  }
+}

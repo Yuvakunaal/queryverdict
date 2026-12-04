@@ -1,4 +1,5 @@
-import { FileJson, FileText, RefreshCw } from 'lucide-react';
+import { FileJson, FileText, RefreshCw, TriangleAlert } from 'lucide-react';
+import { columnFlags } from '../../core/profiling/flags';
 import { useId, useSyncExternalStore } from 'react';
 import type { DatasetEntry } from '../../core/datasets/types';
 import type { DatasetProfile } from '../../core/profiling/profile';
@@ -108,6 +109,7 @@ export function ProfilerView({ store, entries, dataset, onDataset, selectedColum
 
 function ProfileBody({ profile, outdated, selectedColumn, onColumn }: { profile: DatasetProfile; outdated: boolean; selectedColumn: string | null; onColumn(column: string | null): void }) {
   const id = useId();
+  const flags = columnFlags(profile.relation, profile.columns);
   const summary: [string, string][] = [
     ['Rows', groupDigits(profile.rows)],
     ['Columns', groupDigits(String(profile.columnCount))],
@@ -131,6 +133,24 @@ function ProfileBody({ profile, outdated, selectedColumn, onColumn }: { profile:
         ))}
         <li>Profiled at {new Date(profile.profiledAt).toLocaleString()}.</li>
       </ul>
+      <section className="pf-flags" aria-labelledby={`${id}-flags`}>
+        <h3 id={`${id}-flags`}>Data-quality flags{flags.length ? ` (${flags.length})` : ''}</h3>
+        {flags.length ? (
+          <ul>
+            {flags.map((f) => (
+              <li key={`${f.column}-${f.code}`}>
+                <button type="button" className="pf-flag" onClick={() => onColumn(f.column)} title={`Show details of ${f.column}`}>
+                  <TriangleAlert size={14} aria-hidden="true" />
+                  <span>{f.text}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="pf-muted">No spacing, placeholder, spelling or repeating-identifier flags in the profiled columns. Other problems are not looked for.</p>
+        )}
+        {profile.duplicateRows !== '0' ? <p className="pf-muted">{groupDigits(profile.duplicateRows)} rows are exact duplicates of another row.</p> : null}
+      </section>
       <div className="pf-table-scroll" tabIndex={0} role="region" aria-labelledby={`${id}-caption`}>
         <table className="pf-table">
           <caption id={`${id}-caption`} className="visually-hidden">

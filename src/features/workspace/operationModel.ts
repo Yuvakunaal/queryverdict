@@ -11,6 +11,7 @@ export const ACTIVE_TEXT: Record<OperationKind, string> = {
   import: 'Importing',
   reimport: 'Re-importing',
   verdict: 'Analyzing',
+  checks: 'Checking the query',
   preview: 'Previewing',
   remove: 'Removing',
   catalog: 'Reading the dataset list',
@@ -22,13 +23,14 @@ export const NOUN: Record<OperationKind, string> = {
   import: 'import',
   reimport: 're-import',
   verdict: 'Verdict analysis',
+  checks: 'Query checks',
   preview: 'preview',
   remove: 'removal',
   catalog: 'dataset list read',
 };
 
 /** Kinds a user can cancel from the operation list (internal catalog reads and removals are short and not offered). */
-export const CANCELLABLE: ReadonlySet<OperationKind> = new Set<OperationKind>(['query', 'import', 'reimport', 'verdict', 'preview']);
+export const CANCELLABLE: ReadonlySet<OperationKind> = new Set<OperationKind>(['query', 'import', 'reimport', 'verdict', 'preview', 'checks']);
 
 /** Kinds shown in the status strip (internal catalog reads would only flicker there). */
 export const isUserFacing = (o: Pick<OperationEntry, 'kind'>) => o.kind !== 'catalog';

@@ -79,7 +79,6 @@ test.describe('editor and workspace accessibility (production build)', () => {
       'History',
       'Documentation', // P-135: the in-site docs
       '+ Import', // the sidebar
-      'New folder', // P-136: the Folders section
       'Default', // the active folder's radio (one Tab stop for the group)
       'separator', // Datasets divider (named by the Datasets heading)
       'worksheet_1.sql', // the worksheet tabs
@@ -128,7 +127,7 @@ test.describe('editor and workspace accessibility (production build)', () => {
     const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
     await expect(dialog).toBeVisible();
     const rows = dialog.getByRole('rowheader');
-    await expect(rows).toHaveText(['Run SQL', 'Analyze', 'Leave the editor', 'Undo', 'Redo', 'Resize panels', 'Smallest or largest panel', 'Switch tabs', 'Close dialog', 'Command palette', 'Save worksheet', 'Show or hide the sidebar', 'Show or hide the inspector', 'Rename worksheet', 'Move between Query Flow nodes']);
+    await expect(rows).toHaveText(['Run SQL', 'Analyze', 'Leave the editor', 'Undo', 'Redo', 'Comment or uncomment lines', 'Duplicate line', 'Resize panels', 'Smallest or largest panel', 'Switch tabs', 'Close dialog', 'Command palette', 'Save worksheet', 'Show or hide the sidebar', 'Show or hide the inspector', 'Rename worksheet', 'Move between Query Flow nodes']);
     await expect(dialog.getByRole('row', { name: /^Run SQL/ })).toContainText(apple ? '⌘Return' : 'CtrlEnter');
     await expect(dialog.getByRole('row', { name: /^Redo/ })).toContainText(apple ? '⌘ShiftZ' : 'CtrlY');
     await axe(page, 'shortcuts dialog');

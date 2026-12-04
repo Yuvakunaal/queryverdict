@@ -46,16 +46,18 @@ export function useStudioViews(runtime: EngineRuntime, workspace: WorkspaceStore
   const views = useMemo<StudioViews>(() => ({
     chart: (state) => <ChartView result={state.status === 'done' ? (state.run.result ?? null) : null} />,
     flow: () => (
-      <QueryFlow
-        view={reportView}
-        selected={selectedNode}
-        onSelect={(id) => studio.ui.select(id ? { kind: 'node', id } : null)}
-        onAnalyze={() => {
-          // The same target as the toolbar's Analyze: the statement at the cursor, or the selection.
-          analyzeTarget(runtime, workspace);
-          workspace.setOutput('flow'); // Analyze opens the Verdict; stay on the flow
-        }}
-      />
+      <div className="output-view output-fill">
+        <QueryFlow
+          view={reportView}
+          selected={selectedNode}
+          onSelect={(id) => studio.ui.select(id ? { kind: 'node', id } : null)}
+          onAnalyze={() => {
+            // The same target as the toolbar's Analyze: the statement at the cursor, or the selection.
+            analyzeTarget(runtime, workspace);
+            workspace.setOutput('flow'); // Analyze opens the Verdict; stay on the flow
+          }}
+        />
+      </div>
     ),
     profiler: () =>
       studio.profiler ? (

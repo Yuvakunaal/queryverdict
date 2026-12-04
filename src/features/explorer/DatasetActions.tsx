@@ -16,6 +16,8 @@ export interface DatasetActionsProps {
   readonly engineReady: boolean;
   onPreview(): void;
   onViewSchema(): void;
+  /** Opens the move dialog (P-140); absent where moving is unavailable. */
+  onMove?(opener: HTMLElement): void;
 }
 
 const outcome = (t: { status: string; reason?: string; message?: string }) => t.reason ?? t.message ?? t.status;
@@ -26,7 +28,7 @@ const outcome = (t: { status: string; reason?: string; message?: string }) => t.
  * identity of the selected entry (origin, database, schema, oid) through confirmation; the
  * registry re-checks it inside the operation and refuses if the table was replaced meanwhile.
  */
-export function DatasetActions({ entry, qualified, registry, imports, announcer, engineReady, onPreview, onViewSchema }: DatasetActionsProps) {
+export function DatasetActions({ entry, qualified, registry, imports, announcer, engineReady, onPreview, onViewSchema, onMove }: DatasetActionsProps) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
@@ -75,6 +77,7 @@ export function DatasetActions({ entry, qualified, registry, imports, announcer,
       </Button>
       <Button className="btn-small" onClick={onViewSchema}>View schema</Button>
       <Button className="btn-small" onClick={() => void copy()}>Copy table name</Button>
+      {onMove && present && entry.kind === 'table' ? <Button className="btn-small" onClick={(e) => onMove(e.currentTarget)} disabled={!engineReady || busy !== null}>Move to folder…</Button> : null}
       {lost ? (
         <>
           <Button className="btn-small" onClick={() => void reimport()} disabled={!engineReady || busy !== null}>

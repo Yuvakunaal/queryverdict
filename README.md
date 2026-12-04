@@ -17,6 +17,11 @@ Run, explore, debug, verify and share SQL, entirely in your browser. QueryVerdic
 - A report stays current while the analysed statement, the data and the expectations are unchanged; anything else marks it historical, and a historical report never shows a current violation.
 - **Evidence:** a privacy-conscious summary and a version-stamped diagnostic SQL script, copied only after a preview; the report exports as Markdown or JSON.
 
+**Query checks (the whole query)**
+
+- After Analyze, the **Checks** tab counts every step of the query (CTEs, joins, WHERE, grouping, DISTINCT, LIMIT and more) and flags suspicious patterns such as totals inflated by a join, WHERE undoing a LEFT JOIN, NOT IN with NULLs, dirty keys and arbitrary LIMITs, each with measured evidence. It is not proof a result is right: Coverage lists what was checked.
+- Row journey and row flow, tracing a result row to its source rows, and a practice gallery of eleven traps.
+
 **The SQL workspace**
 
 - **Folders:** keep each project's tables apart, like Snowflake schemas. Only the active folder's tables can be queried, analysed or suggested; reaching another folder is refused before anything runs.
@@ -27,6 +32,7 @@ Run, explore, debug, verify and share SQL, entirely in your browser. QueryVerdic
 - **Data quality rules:** declare a column unique, not null, non-negative or within a range, and check it against the data.
 - **Settings:** editor, results, export and behaviour choices, kept only when changed.
 - **CaseLink sharing:** share a workspace (SQL, chosen tables, the last result) or a Verdict investigation as a link or a `.qvcase` file. Each table is shared as schema only, an exact snapshot, a reduced case that keeps the finding, or with values replaced; you see the exact contents before anything is created. The recipient opens it in an isolated folder, runs nothing until asked, and can reproduce an investigation independently. No server is involved: the case lives in the link fragment or the file.
+- **Beyond one query:** likely relationships between tables, column data-quality flags, an import column-type report, folder rename and table moves, sortable results, and copy as TSV or Markdown.
 - **Locked-down engine:** statements that change engine settings or reach the network or files you did not import are refused.
 - **Demo:** two small synthetic tables and an example query, loaded with one action.
 
