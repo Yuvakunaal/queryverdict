@@ -1,6 +1,6 @@
 # Privacy
 
-QueryVerdict runs entirely in your browser tab. This page states exactly what it reads, keeps and sends, for version 1.1.0. Where it says "never", the code and its tests enforce it; references are given so you can check.
+QueryVerdict runs entirely in your browser tab. This page states exactly what it reads, keeps and sends, for version 1.1.0 and the additions since. Where it says "never", the code and its tests enforce it; references are given so you can check.
 
 ## In short
 

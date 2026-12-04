@@ -2,7 +2,7 @@
 
 A query that runs without an error is not necessarily right. A join can keep the row count you expected while some rows are copied and others vanish. QueryVerdict is a SQL workspace that runs in your browser tab. It shows what a join did to every input row and checks the result against the rules you state.
 
-This guide covers everything the application does, version 1.1.0. If you only have five minutes, read [The first five minutes](#the-first-five-minutes) and [Reading a Verdict](#reading-a-verdict).
+This guide covers everything the application does: version 1.1.0 and the additions since, such as Query checks. If you only have five minutes, read [The first five minutes](#the-first-five-minutes) and [Reading a Verdict](#reading-a-verdict).
 
 **Contents**
 
@@ -15,17 +15,18 @@ This guide covers everything the application does, version 1.1.0. If you only ha
 7. [Analyze: checking a join](#analyze-checking-a-join)
 8. [Reading a Verdict](#reading-a-verdict)
 9. [Expectations](#expectations)
-10. [Query Flow](#query-flow)
-11. [Profiler](#profiler)
-12. [Data quality rules](#data-quality-rules)
-13. [Charts and exports](#charts-and-exports)
-14. [Keeping your work](#keeping-your-work)
-15. [Sharing with CaseLink](#sharing-with-caselink)
-16. [Settings](#settings)
-17. [Keyboard shortcuts](#keyboard-shortcuts)
-18. [Limits](#limits)
-19. [Troubleshooting](#troubleshooting)
-20. [Glossary](#glossary)
+10. [Query checks](#query-checks)
+11. [Query Flow](#query-flow)
+12. [Profiler](#profiler)
+13. [Data quality rules](#data-quality-rules)
+14. [Charts and exports](#charts-and-exports)
+15. [Keeping your work](#keeping-your-work)
+16. [Sharing with CaseLink](#sharing-with-caselink)
+17. [Settings](#settings)
+18. [Keyboard shortcuts](#keyboard-shortcuts)
+19. [Limits](#limits)
+20. [Troubleshooting](#troubleshooting)
+21. [Glossary](#glossary)
 
 ---
 
@@ -49,6 +50,8 @@ This guide covers everything the application does, version 1.1.0. If you only ha
 
 That is the whole idea: Run SQL tells you the query ran, and Analyze tells you what the join did.
 
+To go further, open **Practice traps** (in an empty workspace, or from the command palette) and pick a broken query. [Query checks](#query-checks) show what is wrong with it, and **The fix** opens the corrected version.
+
 ## Where your data goes
 
 Nowhere. The database engine is DuckDB compiled to WebAssembly, and it runs inside your browser tab. Files you import are read locally and never uploaded. There is no account, server-side database or analytics.
@@ -66,7 +69,7 @@ A few things are kept in your browser so a reload doesn't lose your work. Every 
 
 | Area | What it holds |
 |---|---|
-| **Header** | **Commands** (the command palette), new worksheet, keyboard shortcuts, theme, Settings |
+| **Header** | **Share** and **Open a case file** ([CaseLink](#sharing-with-caselink)), **Commands** (the command palette), new worksheet, keyboard shortcuts, theme, Settings |
 | **Activity bar** (left edge) | Explorer, Worksheets, Profiler, Verdict, Query Flow, Data quality rules, History |
 | **Sidebar** | The panel for the chosen activity, such as the folders and the active folder's tables in Explorer |
 | **Editor** | Worksheet tabs, the toolbar (Run SQL, Analyze, Format, Save, Clear, More, the active folder) and the SQL editor |
@@ -441,6 +444,12 @@ These are the limits in version 1.1.0. They will be confirmed by measurement bef
 | Analyze: rows per input | 50,000,000 |
 | Analyze: matched pairs | 50,000,000 |
 | Analyze: key columns in one join | 8 |
+| Query checks: time, rows per input, matched pairs | As for Analyze |
+| Query checks: diagnostic statements for one query | 400; what is left is listed as not checked |
+| Query checks: sample rows per step | 20 |
+| Query checks: `TRY_CAST` expressions measured | 12 |
+| Row tracing: source rows shown | 200 |
+| Likely relationships: tables compared, column pairs measured | 40 and 60; a pair is listed from 30 % matching values |
 | Import time | 2 minutes |
 | Chart categories | 50 |
 | Saved worksheets | 50, up to 200,000 characters each |
@@ -451,6 +460,14 @@ These are the limits in version 1.1.0. They will be confirmed by measurement bef
 ## Troubleshooting
 
 **Analyze says "Verdict unavailable for this query".** The query uses something outside the [supported shape](#analyze-checking-a-join). The answer names what stopped it. Often the fix is to analyse the join on its own first, without `WHERE` or `GROUP BY`.
+
+**Checks says the query was not checked.** Query checks only measure a query they can repeat faithfully. A random sample, a volatile function, a view or a file table function stops them, and the message names it. Query the tables directly to have it checked.
+
+**Checks says it was stopped.** You ran or analyzed something else while it was working. Choose **Check again**.
+
+**A row cannot be traced.** The message says why; see [Writing and running SQL](#writing-and-running-sql). Often tracing the same query without `LIMIT` or `DISTINCT` works.
+
+**A folder cannot be renamed, or a table cannot be moved.** The message names what a copy would lose or break, such as a constraint, view or macro. Nothing was changed. Drop or recreate that object, or leave the folder as it is.
 
 **"The selection holds N statements".** Analyze checks one statement at a time. Put the cursor inside the query you want, or select only that query.
 
@@ -483,5 +500,8 @@ These are the limits in version 1.1.0. They will be confirmed by measurement bef
 - **Matched pairs:** the number of (left row, right row) pairs the join condition accepts, which equals the output rows of an INNER JOIN.
 - **Duplicate key group:** a key value that occurs more than once in one input.
 - **Witness:** a sample key, chosen deterministically, that shows a kind of problem and is re-counted to confirm it.
+- **Suspicious pattern:** something measured that is often a mistake but can be intended.
+- **Observation:** a measured fact, with no judgement.
+- **Coverage:** the list of what an analysis did and did not check.
 - **Authoritative:** a complete, validated analysis of a supported join on one snapshot of the data. Only authoritative reports state violations as current facts.
 - **Session table:** a table that lives in this tab's engine. It is gone after a reload unless dataset keeping is on.

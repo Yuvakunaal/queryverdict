@@ -725,3 +725,28 @@ Facts this architecture relies on, checked against primary sources by a research
 4. Licence choice (blocks any deployment, including the M02 walking skeleton).
 5. Run SQL deadline policy (none by default proposed).
 6. Theme preference persistence. *Decided (P-124): the Light/Dark choice is kept in one localStorage key; everything else is session-only.*
+
+---
+
+## Addendum: what was added after this design (2026-12-05)
+
+The sections above record the architecture as proposed for the first release. [DECISIONS.md](DECISIONS.md) is the authority where they differ from what was built. The main additions:
+
+| Area | Where | Summary | Decisions |
+|---|---|---|---|
+| Studio workspace | `src/app/studio.ts`, `src/features/studio/` | Worksheets, history, charts, profiler, rules, command palette | P-126–P-133 |
+| Folders, settings, paste import | `src/core/datasets/`, `src/stores/folderStore.ts` | One schema per folder, strict isolation of the active folder | P-136–P-138 |
+| CaseLink sharing | `src/core/cases/`, `src/features/cases/` | Self-contained links and `.qvcase` files, bounded and validated on opening | P-139 |
+| Query checks and row tracing | `src/core/insight/`, `src/features/checks/` | Described below | P-140 |
+
+### Query checks
+
+- Runs as its own session operation (`checks`), after a Verdict that finished. A later Run SQL or Analyze stops it.
+- Reads DuckDB's parse tree (`json_serialize_sql`). Each measurement is a read-only SELECT built from the user's own tree and rendered back by DuckDB (`json_deserialize_sql`).
+- Refuses what it cannot repeat faithfully, and bounds the size of every join before replaying it (`guard.ts`).
+- Produces only suspicious patterns and observations, with a coverage list. It does not change or reuse the Verdict engine's conclusions.
+- Row tracing (`trace.ts`) replays the query with a row identity per source, and refuses when a result row cannot be attributed.
+
+### Folder rename and table move
+
+DuckDB 1.5.4 cannot rename a schema or move a table between schemas. `src/core/datasets/relocate.ts` copies in one transaction, compares each copy with its original, then drops the original without CASCADE, and refuses anything a copy would lose or break.

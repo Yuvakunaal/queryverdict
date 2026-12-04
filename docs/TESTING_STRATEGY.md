@@ -210,3 +210,11 @@ A public release requires **all** of:
 | QV-ENG-013 statements | T-ENG-013a classification · 013b multi-statement policy · 013c open user transaction refuses import and Verdict |
 | QV-ENG-014 queued cancel | T-ENG-014 cancel before start: no engine work, settles `cancelled` |
 | QV-ENG-015 exclusions | T-ENG-015 metric/grain expectations and excluded constructs are unsupported/unchecked; no UI entry point |
+
+---
+
+## Addendum: tests added after this strategy (2026-12-05)
+
+- **Query checks, tracing and relocation** are tested against the real engine in Node (`tests/unit/insight/`, using the DuckDB-WASM blocking build), including cases where a finding must not appear, and end to end in `tests/e2e/checks.spec.ts`.
+- **Practice traps** double as known-answer tests: each broken query must report its finding and each fix must not.
+- Current totals and the environment of each full run are recorded in [PROGRESS.md](PROGRESS.md).

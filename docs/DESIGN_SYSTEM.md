@@ -1,5 +1,7 @@
 # QueryVerdict design system
 
+> **Note (2026-12-05).** This records the design of the first release and is kept as written. The application has grown since; the [user guide](USER_GUIDE.md) describes current behaviour and [DECISIONS.md](DECISIONS.md) records the changes.
+
 **Status** · Proposed design specification, 2026-11-26. This design uses the merged [PRD](PRD.md) and the [verified feasibility handoff](SQL_ANALYSIS_FINDINGS.md#6-proposed-public-mvp-diagnostic-boundary-p-031-provisional). The repository's [architecture](ARCHITECTURE.md) is still pending. The UI contracts describe observable behavior and require architecture review before implementation. [UI implementation specification](UI_SPECIFICATION.md)
 
 ## 1. Identity

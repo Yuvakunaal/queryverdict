@@ -4,31 +4,22 @@
 
 ## Current phase
 
-**Implementation (Phase 7).** M01–M06, M08–M10, M12 and M13 are merged (PRs #7–#17). **QueryVerdict Studio (P-126–P-133), the maintainer-instructed rebuild of the workspace after the Replit prototype, is implemented on `feat/workspace-studio`**, with version 1.0.0, the MIT licence and complete third-party notices (P-133, P-134); the tag `v1.0.0` follows the merge. Public deployment waits only for browser and dataset-limit qualification (M15). M14 is not started. Research spikes remain under `spikes/`; the Replit prototype folder `Query-Verdict-by-replit/` is git-ignored and must not be committed.
+**Implementation (Phase 7).** Version 1.1.0 is merged to `main`. Query checks and the workspace features beside them (P-140) are committed on `feat/query-checks`, awaiting an independent re-review and merge. The application runs locally and is not deployed; public deployment waits for browser and dataset-limit qualification (M15). Research spikes remain under `spikes/`; the Replit prototype folder `Query-Verdict-by-replit/` is git-ignored and must not be committed.
 
-Last updated: 2026-11-28
+Last updated: 2026-12-05
 
 ## Status summary
 
 | Area | Status |
 |---|---|
-| Repository | Foundation commit `c59ca80` exists. Research drafted on `docs/competitor-research`. Origin set to `github.com/Yuvakunaal/queryverdict` |
-| Agent rules (AGENTS.md, CLAUDE.md) | Drafted |
-| Project vision | Drafted |
-| Decisions log | Drafted (confirmed and provisional entries) |
-| PRD | Phase 5 production requirements drafted in [PRD.md](PRD.md). Maintainer approval pending |
-| Architecture | Proposed production architecture drafted in [ARCHITECTURE.md](ARCHITECTURE.md) (2026-11-27). Maintainer approval and Codex review pending |
-| Feasibility study | Spike run 2026-11-25 in **Chrome only**, then corrected after Codex review (Step 3.6): fail-closed lockdown, bounded results, session state machine, registration fixes, benchmark acceptance. Per experiment: E0, E2, E3 (supported subset), E4, E5 and E6 run; E1, E7, E8 and E11 partly run; E9 and E10 not run. The SQL analysis engine is described in §11–§14; the experimental checkpoint after independent review is §14 and [SQL_ANALYSIS_FINDINGS.md](SQL_ANALYSIS_FINDINGS.md) (5 open defects, QV-SA-001 to QV-SA-005). See [FEASIBILITY.md §10](FEASIBILITY.md) |
-| Competitor research | Research report drafted. CONDITIONAL GO recommendation pending maintainer review |
-| Design system | Proposed [design system](DESIGN_SYSTEM.md), [UI specification](UI_SPECIFICATION.md) and three static mockups. Design and architecture review pending |
-| Testing strategy | Proposed in [TESTING_STRATEGY.md](TESTING_STRATEGY.md) (2026-11-27). Approval and review pending |
-| Implementation plan | Proposed in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md): modules M01–M15 with task briefs (2026-11-27). Approval and review pending. Specification contradictions in [SPEC_AMENDMENTS.md](SPEC_AMENDMENTS.md) |
-| Licence | Not chosen; no LICENSE file |
-| Application code | M01–M06 and M08 merged. M09 Visual Verdict implemented on `feat/visual-verdict` (uncommitted, awaiting Codex review): Analyze wiring, Verdict panel and full view, findings, expectations, witnesses, coverage, historical states, join-key profile |
-| Tests | **Production (M06 branch after the Codex M06 review, local, 2026-11-27):** 404 Vitest unit tests, 7 Python oracle tests, and 559 Playwright tests passed with 8 skipped by design (Chrome 158.0.8127.37, Firefox 159.0, WebKit 27.2). Axe runs in Chromium and WebKit (Firefox skipped, P-083). Repo scan, typecheck, lint, boundary check, build, harness build, artifact check and notices clean |
-| CI | `.github/workflows/ci.yml` (verify, build, browser jobs) added in M01; **not yet run on GitHub** (runs when the maintainer pushes the branch) |
-| GitHub Pages deployment | Not configured |
-| Benchmarks | 23 Chrome runs, all headless. 19 historical (50 MB–1 GB tiers), classified `historical-unvalidated`. 4 new schema-v2 runs (tiny and 50 MB tiers only): 2 accepted, 2 correctly rejected. No general capacity claim. Proposed qualification target: 50 MB combined (P-024) |
+| Application | Workspace, Verdict, Studio, folders and CaseLink merged (version 1.1.0). Query checks (P-140) on `feat/query-checks` |
+| Tests | Latest full run, 2026-12-05, local: Vitest 969/969, Python oracle 10/10, Playwright in three browsers 1068 passed, 0 failed, 12 skipped |
+| Review | First Codex review of P-140: NO-GO; findings fixed, re-review pending |
+| Licence | MIT, with generated third-party notices (P-133, P-134) |
+| Specifications | PRD, architecture, UI, design and testing documents were written as proposals; [DECISIONS.md](DECISIONS.md) records what was decided |
+| Deployment | Not configured |
+| Benchmarks and limits | Dataset limits provisional; qualification (M15) not done. Earlier measurements are in [FEASIBILITY.md](FEASIBILITY.md) |
+| Not verified | Native Safari, screen readers, real 200 % zoom, Firefox axe (P-083) |
 
 ## Log
 
@@ -834,10 +825,14 @@ Branch `feat/query-checks`. **Uncommitted. Awaiting Codex re-review.** Codex rep
 
 **Verification (local, 2026-12-05):** typecheck, `npm run lint` with the boundary check, `check:repo`, `git diff --check` OK; Vitest **969/969** (68 files); Python oracle 10/10; demo data check OK; production and harness builds OK. Full Playwright run, three browsers (38.7 min): **1068 passed, 0 failed, 12 skipped**. Not verified: native Safari, screen readers, real 200 % zoom, Firefox axe (P-083).
 
+### 2026-12-05: README and documentation brought up to date (Claude Code)
+
+Maintainer instruction. README rewritten with five screenshots captured from the current production build (`docs/images/`); user guide contents, limits, troubleshooting and glossary extended for Query checks; privacy, contributing, documentation index and this status section updated; addenda added to the architecture and testing strategy, and a note to the UI and design specifications. Documentation only; no application code changed. Checked: relative links and section anchors in 21 documents, `check:repo`, lint, `git diff --check`, Vitest 969/969, production build, `docs.spec.ts` in three browsers (12 passed). The full browser suite was not repeated. Uncommitted.
+
 ## Next steps
 
-0. Codex review of M09 (`feat/visual-verdict`); maintainer decisions on P-099–P-104, in particular P-100 (expectation edits make a report historical) and the P-102 contradictions (row loss as observation vs mockup warning; whole-buffer Analyze vs statement at the cursor). M10 only on the maintainer's instruction.
-1. (Done: M06 merged as PR #13.) Codex review of M06 (`feat/query-results`); maintainer approval of P-092–P-097 (P-097 revises AM-004/P-064 at the maintainer's request; P-096 records the measured windowing choice); then maintainer-approved commit, PR and merge.
-2. Maintainer decisions: P-079…P-085 (P-083 also needs a decision on the Firefox axe gap); still open: P-063…P-078 and P-069; AM-001…AM-022; specification approvals; licence and AM-022.
-3. Manual checks for M04 field 16: VoiceOver (Safari) and NVDA (Firefox or Chrome) over the tree and dialog; real browser zoom at 200 %.
-4. Next module per the plan: **M09** (only on the maintainer's instruction).
+1. Independent re-review of P-140 (Codex); then, on the maintainer's instruction, merge `feat/query-checks`.
+2. Maintainer: release decision for the unreleased changes (the [release checklist](RELEASE_CHECKLIST.md); the `v1.0.0` and `v1.1.0` tags are also still to be created if wanted).
+3. Maintainer decisions still recorded as open or provisional in [DECISIONS.md](DECISIONS.md) and [SPEC_AMENDMENTS.md](SPEC_AMENDMENTS.md).
+4. Manual checks: VoiceOver (Safari), NVDA (Firefox or Chrome), real browser zoom at 200 %, native Safari.
+5. M15 browser and dataset-limit qualification, then public deployment.

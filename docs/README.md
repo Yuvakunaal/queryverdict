@@ -2,7 +2,7 @@
 
 ## Using QueryVerdict
 
-- [User guide](USER_GUIDE.md): every feature, how to read a Verdict, shortcuts, limits and troubleshooting
+- [User guide](USER_GUIDE.md): every feature, how to read a Verdict and Query checks, shortcuts, limits and troubleshooting
 - [Privacy](PRIVACY.md): exactly what is read, kept in your browser, and never sent
 
 ## Contributing and releasing
@@ -14,7 +14,7 @@
 
 ## How it is built
 
-- [Architecture](ARCHITECTURE.md): engine session, operations queue, Verdict pipeline, module boundaries
+- [Architecture](ARCHITECTURE.md): engine session, operations queue, Verdict pipeline, module boundaries, and what was added since the first design
 - [UI specification](UI_SPECIFICATION.md) and [design system](DESIGN_SYSTEM.md)
 - [Testing strategy](TESTING_STRATEGY.md)
 - [SQL analysis findings](SQL_ANALYSIS_FINDINGS.md): what the analysis engine measures and why
@@ -27,4 +27,4 @@ These record how the project got here. They are kept as written at the time, so 
 - [Decisions](DECISIONS.md), [progress log](PROGRESS.md) and [specification amendments](SPEC_AMENDMENTS.md)
 - [Implementation plan](IMPLEMENTATION_PLAN.md)
 - [Feasibility study](FEASIBILITY.md) and [competitor research](COMPETITOR_RESEARCH.md)
-- [Evidence](evidence/) (screenshots and measurements behind specific decisions) and [design](design/) (mockups)
+- [Evidence](evidence/) (screenshots and measurements behind specific decisions) and [design](design/) (early mockups; current screenshots are in [images](images/))

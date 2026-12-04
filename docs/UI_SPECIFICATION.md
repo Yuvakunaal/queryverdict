@@ -1,5 +1,7 @@
 # QueryVerdict UI implementation specification
 
+> **Note (2026-12-05).** This records the design of the first release and is kept as written. The application has grown since; the [user guide](USER_GUIDE.md) describes current behaviour and [DECISIONS.md](DECISIONS.md) records the changes.
+
 **Status** · Proposed, 2026-11-26. This document specifies UI behavior and design acceptance for later implementation. The [architecture](ARCHITECTURE.md) remains pending. Routes, state ownership boundaries and editor choices below are proposals or observable contracts. [Production requirements](PRD.md) · [Visual system and mockups](DESIGN_SYSTEM.md) · [Feasibility requirements](SQL_ANALYSIS_FINDINGS.md#7-production-architecture-requirements-phase-5-inputs)
 
 ## 1. Scope and navigation

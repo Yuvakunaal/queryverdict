@@ -1,6 +1,6 @@
 # Contributing to QueryVerdict
 
-Thank you for your interest. QueryVerdict is a browser-only SQL workspace whose purpose is to report, accurately, what a join did to your rows. Accuracy comes before features, so contributions are reviewed for correctness first.
+Thank you for your interest. QueryVerdict is a browser-only SQL workspace whose purpose is to report, accurately, what a query did to your rows. Accuracy comes before features, so contributions are reviewed for correctness first.
 
 ## Before you start
 
@@ -21,16 +21,18 @@ npm run dev            # http://127.0.0.1:5173/queryverdict/
 
 1. Branch from `main` with a purpose-named branch (`feat/…`, `fix/…`, `docs/…`).
 2. Keep one logical change per pull request.
-3. Add or update tests with the change: unit tests in `tests/unit`, browser tests in `tests/e2e`. Verdict changes also need the brute-force oracle in `tests/oracle` to agree.
-4. Run the checks below and make sure they pass.
-5. Use a [Conventional Commit](https://www.conventionalcommits.org/) message, for example `fix(verdict): count NULL keys on the right input`.
-6. In the pull request, say what changed, why, and how you verified it.
+3. Add or update tests with the change: unit tests in `tests/unit`, browser tests in `tests/e2e`. Verdict changes also need the brute-force oracle in `tests/oracle` to agree. Query-check changes (`src/core/insight/`) need real-engine tests in `tests/unit/insight`, including a case where the finding must **not** appear.
+4. If behaviour, storage or limits change, update [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/PRIVACY.md](docs/PRIVACY.md) and [CHANGELOG.md](CHANGELOG.md) in the same pull request.
+5. Run the checks below and make sure they pass.
+6. Use a [Conventional Commit](https://www.conventionalcommits.org/) message, for example `fix(verdict): count NULL keys on the right input`.
+7. In the pull request, say what changed, why, and how you verified it.
 
 ```bash
 npm run typecheck
 npm run lint
 npm run check:repo
 npm test
+npm run build
 npm run test:e2e
 python3 -m unittest discover -s tests/oracle
 ```

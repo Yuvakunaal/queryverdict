@@ -2,119 +2,204 @@
 
 **Your query passed. Did your data?**
 
-[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE) ![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-informational.svg)
+[![CI](https://github.com/Yuvakunaal/queryverdict/actions/workflows/ci.yml/badge.svg)](https://github.com/Yuvakunaal/queryverdict/actions/workflows/ci.yml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-informational.svg)
+![Runs in the browser](https://img.shields.io/badge/backend-none-success.svg)
 
-> **Status: version 1.1.0, runs locally, not deployed yet.** The application is complete for its first scope and runs on your machine (see [Run it locally](#run-it-locally)). Licence and third-party notices are in place for distribution; a public site follows once browser support and dataset limits are confirmed by measurement.
+QueryVerdict is a SQL workspace that runs entirely in your browser tab and measures what your query did to your rows. A query can run without an error and still be wrong: a join copies some rows and drops others, a total counts a payment twice, one NULL makes `NOT IN` return nothing. QueryVerdict counts each step with DuckDB and shows you the evidence.
 
-Run, explore, debug, verify and share SQL, entirely in your browser. QueryVerdict is a browser-native SQL workspace for investigating joins. A join can run without an error and keep the row count you expected while some rows were copied and others dropped. QueryVerdict measures what one join did, key by key, and checks it against the join rules you declare. Your files are read in your browser tab: no backend, no account, no install.
+No backend. No account. Your files are never uploaded.
 
-## What works today
+[Quick start](#quick-start) · [What it finds](#what-it-finds) · [Features](#features) · [Limits](#what-it-does-not-do) · [User guide](docs/USER_GUIDE.md) · [Privacy](docs/PRIVACY.md)
 
-**Verdict, the join check**
+![Query checks on a revenue query: the row journey shows a join growing 200 purchases to 206 rows, and a finding shows the total counting purchases twice](docs/images/checks.png)
 
-- **Analyze** checks the statement at the cursor (or the selection), the same SQL Run SQL runs. For a supported join it reports exact counts of matched, multiplied and dropped rows on each side (validated against the engine), NULL keys, duplicate keys, sample keys (at most five per kind), and checks your declared expectations: relationship, no row loss, no fan-out and output row count.
-- The Verdict tab shows what Run SQL did beside what Analyze found, then tabs for Overview, Findings (filter chips with counts), Join, Expectations, Witnesses and Coverage. **Query Flow** draws the analysed join (inputs, join, output) with the measured counts.
-- A report stays current while the analysed statement, the data and the expectations are unchanged; anything else marks it historical, and a historical report never shows a current violation.
-- **Evidence:** a privacy-conscious summary and a version-stamped diagnostic SQL script, copied only after a preview; the report exports as Markdown or JSON.
+## The problem, in one query
 
-**Query checks (the whole query)**
+```sql
+SELECT p.channel, sum(p.total) AS revenue
+FROM purchases AS p
+JOIN payments AS m ON m.purchase_id = p.purchase_id
+GROUP BY p.channel;
+```
 
-- After Analyze, the **Checks** tab counts every step of the query (CTEs, joins, WHERE, grouping, DISTINCT, LIMIT and more) and flags suspicious patterns such as totals inflated by a join, WHERE undoing a LEFT JOIN, NOT IN with NULLs, dirty keys and arbitrary LIMITs, each with measured evidence. It is not proof a result is right: Coverage lists what was checked.
-- Row journey and row flow, tracing a result row to its source rows, and a practice gallery of eleven traps.
+It runs. It returns three tidy rows. But some purchases were paid in two parts, so the join repeats them before `SUM` adds them up. On the bundled practice data, QueryVerdict measures the query at **11134.00** where counting each purchase once gives **9004.00**.
 
-**The SQL workspace**
+You can open this exact example, and its fix, from **Practice traps** in the app.
 
-- **Folders:** keep each project's tables apart, like Snowflake schemas. Only the active folder's tables can be queried, analysed or suggested; reaching another folder is refused before anything runs.
-- **Datasets:** import CSV, TSV, JSON, NDJSON and Parquet files, or paste or type CSV-like text or JSON, as tables of the active folder; inspect schema and a bounded preview. JSON numbers with a fraction or exponent are read as DOUBLE (about 15–17 significant digits); the import dialog says so.
-- **Editor:** DuckDB SQL (DuckDB 1.5.4 compiled to WebAssembly) in worksheets (tabs that keep drafts across reloads), Run SQL on the statement at the cursor or the selection, suggestions for tables (with row counts) and columns (with types, also after an alias), Format SQL, command palette (Ctrl/Cmd K), query history.
-- **Results:** bounded result grid, bar and line charts, CSV, TSV and JSON export, Execution Details and Messages, cancellation and recovery after an engine restart.
-- **Profiler:** NULLs, distinct values, minimum, maximum, common values and a histogram per column, computed when you choose Profile.
-- **Data quality rules:** declare a column unique, not null, non-negative or within a range, and check it against the data.
-- **Settings:** editor, results, export and behaviour choices, kept only when changed.
-- **CaseLink sharing:** share a workspace (SQL, chosen tables, the last result) or a Verdict investigation as a link or a `.qvcase` file. Each table is shared as schema only, an exact snapshot, a reduced case that keeps the finding, or with values replaced; you see the exact contents before anything is created. The recipient opens it in an isolated folder, runs nothing until asked, and can reproduce an investigation independently. No server is involved: the case lives in the link fragment or the file.
-- **Beyond one query:** likely relationships between tables, column data-quality flags, an import column-type report, folder rename and table moves, sortable results, and copy as TSV or Markdown.
-- **Locked-down engine:** statements that change engine settings or reach the network or files you did not import are refused.
-- **Demo:** two small synthetic tables and an example query, loaded with one action.
+## Quick start
 
-**Supported for Verdict:** a single SELECT of columns (or `*`) from two tables in the session, with an INNER or LEFT JOIN on equality between key columns of the same integer type (one or more columns, `ON` or `USING`). Anything else (WHERE, GROUP BY, ORDER BY, CTEs, subqueries, several joins, RIGHT/FULL joins, text keys, views) is reported as unsupported with the reason, never as passing; Run SQL can still run such queries, within the engine lockdown and result limits.
-
-**Limitations:** Verdict measures one join and the rules you declare; it does not prove a query correct, check business metrics or rewrite SQL. Analyze reads one statement at a time. Results and reports are never stored. Kept in the browser: your theme, worksheet SQL (drafts and saved) and query history, which can be turned off in Settings, and, only if you turn on **Keep imported datasets in this browser**, copies of imported files in the browser's private file storage (OPFS), restored after a reload. Nothing is uploaded. Dataset size limits are provisional until measured (M15).
-
-## Demo
-
-Open the app and choose **Try the demo** (or **Load demo** in an empty workspace). It imports two bundled files as session tables, `orders` (8 rows) and `customers` (9 rows), puts an example query in the editor and declares one example expectation (no left fan-out). Run SQL and Analyze stay separate actions. The example join returns 8 rows from 8 orders, but two orders appear twice (customers 102 and 105 each have two rows) while two orders are dropped (customer 107 has no customer row, and one order has a NULL key); customer 109 has no order. The example expectation is violated. If the workspace already has SQL, expectations or datasets, the demo asks before replacing anything and never removes your datasets.
-
-**Demo data.** The files [`src/demo/orders.csv`](src/demo/orders.csv) and [`src/demo/customers.csv`](src/demo/customers.csv) are original synthetic data made for this project by [`scripts/fixtures/make_demo.py`](scripts/fixtures/make_demo.py); every value is invented and describes no real customer, order or organisation. The generator is deterministic (`python3 scripts/fixtures/make_demo.py --check` verifies the committed files) and also writes the independently computed answers to [`tests/fixtures/demo/expected.json`](tests/fixtures/demo/expected.json). The demo data is distributed under the same MIT licence as the rest of the repository (see [Licence](#licence)).
-
-## Documentation
-
-**Using it:** [User guide](docs/USER_GUIDE.md) · [Privacy](docs/PRIVACY.md). Both are also inside the app: open **Docs** on the landing page, or the book icon in the workspace.
-
-**Contributing:** [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Release checklist](docs/RELEASE_CHECKLIST.md) · [Agent and contributor rules](AGENTS.md)
-
-**How it is built:** [Architecture](docs/ARCHITECTURE.md) · [UI specification](docs/UI_SPECIFICATION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Testing strategy](docs/TESTING_STRATEGY.md) · [All documents](docs/README.md)
-
-## Run it locally
-
-The production application is at the repository root (the research spike in `spikes/` is separate and excluded).
+You need [Node.js 24](.nvmrc) and npm.
 
 ```bash
+git clone https://github.com/Yuvakunaal/queryverdict.git
+cd queryverdict
 npm ci
-npm run build && npm run preview   # http://127.0.0.1:4173/queryverdict/ (landing page; the workspace is #/workspace)
+npm run build && npm run preview
 ```
+
+Open <http://127.0.0.1:4173/queryverdict/>, then try one of these:
+
+- **Try the demo:** two small tables and a join whose row count looks right and is not.
+- **Practice traps:** eleven common mistakes, each as a broken query beside its fix.
+- **+ Import:** your own CSV, TSV, JSON, NDJSON or Parquet files, or pasted rows.
+
+The first build downloads two DuckDB extensions (`parquet`, `json`) and checks them against recorded SHA-256 hashes. At run time the app loads everything from its own origin.
+
+> **Status:** version 1.1.0, with Query checks and the features around them added since ([changelog](CHANGELOG.md)). It runs locally and is not deployed yet. A public site follows once browser support and dataset limits are confirmed by measurement.
+
+## What it finds
+
+QueryVerdict has two analyses. Both start from **Analyze**.
+
+| | **Verdict** | **Query checks** |
+|---|---|---|
+| Looks at | One join between two tables | The whole query, step by step |
+| Gives | Exact, cross-validated counts and a check of the rules you declare | Suspicious patterns and observations, each with measured evidence |
+| Accepts | `SELECT` of columns from two tables, `INNER` or `LEFT JOIN` on same-typed integer keys | CTEs, subqueries in `FROM`, any number of joins, `WHERE`, grouping, `HAVING`, `QUALIFY`, `DISTINCT`, set operations, `LIMIT` |
+| Otherwise | Says the query is unsupported and why | Lists what it did not check |
+
+Query checks look for, among others:
+
+| Area | Examples |
+|---|---|
+| Joins | Totals inflated by repeated rows, many-to-many matches, repeated identifiers in a lookup table, rows silently dropped, keys that differ only by spaces or case, text joined to numbers |
+| Filters and NULLs | `WHERE` undoing a `LEFT JOIN`, `NOT IN` meeting a NULL, `= NULL`, rows whose condition is unknown |
+| Results | `LIMIT` without `ORDER BY`, `DISTINCT` hiding copies, `AVG` skipping NULLs, one value grouped under several spellings, `TRY_CAST` failures, the step where an empty result lost its rows |
+
+Neither analysis proves a query correct. Findings are something to look at, and a report always says what was not checked. An unsupported or unanalysed query is never reported as passing.
+
+## Features
+
+### Verdict: what one join did
+
+![A Verdict showing an expectation violated: the result has as many rows as the input, but two rows appear twice and two are missing](docs/images/verdict.png)
+
+- Exact counts of matched, multiplied and dropped rows on each side, NULL and duplicate keys, and sample keys behind each number.
+- **Expectations** you declare (relationship, no row loss, no fan-out, output row count) are held, violated with evidence, or unchecked with a reason.
+- A report becomes **historical** as soon as the statement, the data or the expectations change.
+- Copy a summary or a diagnostic SQL script after previewing it; export as Markdown or JSON.
+
+### Query Flow: the join as a picture
+
+![Query Flow drawing the two inputs, the join and the output with measured row counts on each](docs/images/query-flow.png)
+
+### Row tracing: where a result row came from
+
+![A traced result row listing its source rows, with repeated purchases highlighted](docs/images/trace.png)
+
+Trace a result row back to its source rows and see which ones are repeated. Where the data cannot say which row it was, the rows are labelled candidates; where a row cannot be attributed reliably, tracing refuses and says why.
+
+### Practice traps: learn the mistakes
+
+![The practice gallery of broken queries and their fixes](docs/images/practice-traps.png)
+
+### The workspace
+
+- **Editor:** DuckDB SQL (DuckDB 1.5.4 compiled to WebAssembly) in worksheets, with suggestions, Format SQL, a command palette (Ctrl/Cmd K) and query history.
+- **Folders:** keep each project's tables apart, like schemas in Snowflake. Queries can read only the active folder. Folders can be renamed and tables moved; anything a copy would lose is refused.
+- **Results:** sortable grid with column statistics and highlighted stray spaces, bar and line charts, CSV, TSV and JSON export, copy as TSV or Markdown, cancellation and recovery after an engine restart.
+- **Data:** import files or pasted text, see why each column got its type, find likely relationships between tables and write the join.
+- **Profiler and rules:** NULLs, distinct values, ranges, common values, histograms and data-quality flags; rules such as unique or not null, checked against the data.
+- **CaseLink:** share a query with chosen tables, or a Verdict investigation, as a link or a `.qvcase` file. You review the exact contents first. The recipient opens it in an isolated folder, runs nothing until asked, and can reproduce the finding.
+- **Comfort:** light and dark themes, accent colours, density and font settings, full keyboard use and narrow-screen layouts.
+
+## Your data stays yours
+
+- Files and results are processed in the tab. There is no server, account, cookie, analytics or tracking.
+- Before any SQL runs, the engine is locked down: no network access, and only the files you imported can be read.
+- A few conveniences are kept in the browser (theme, settings, folder names, worksheet SQL, query history, and imported files only if you turn that on). Results and reports are never stored.
+- The one way data leaves the tab is a CaseLink or case file that you create and share yourself.
+
+Every stored item is listed in [Privacy](docs/PRIVACY.md). How the guarantees are enforced and tested is in the [security policy](SECURITY.md).
+
+## What it does not do
+
+- It does not prove a query correct, check business metrics or rewrite your SQL.
+- Verdict covers one join of the shape above. Query checks refuse queries they cannot repeat faithfully, such as those using random samples, volatile functions or views.
+- Analyze reads one statement at a time.
+- Current limits include 50 MiB of imported files, 1,000 rows shown per result and a 30-second analysis time. They are provisional until measured; see [Limits](docs/USER_GUIDE.md#limits).
+- Not yet verified: native Safari, screen readers and real 200 % zoom.
+
+## How it works
+
+```mermaid
+flowchart LR
+  F[Your files or pasted rows] --> E
+  Q[Your SQL] --> E
+  subgraph Tab[Your browser tab]
+    E[DuckDB-WASM in a worker<br/>locked down] --> R[Results, charts, profiles]
+    E --> P[DuckDB parse tree]
+    P --> V[Verdict<br/>one join, cross-validated]
+    P --> C[Query checks<br/>read-only probes per step]
+  end
+  R -. only if you choose .-> S[CaseLink or .qvcase]
+  V -. only if you choose .-> S
+```
+
+QueryVerdict does not guess from the text of your SQL. It reads DuckDB's own parse tree, builds read-only measurements from it, and lets DuckDB count. The application is React and TypeScript, built with Vite; the engine, analyses and storage logic in `src/core` do not depend on React.
 
 ## Development
 
-Requirements: Node.js 24 (see `.nvmrc`) and npm.
-
 ```bash
-npm ci                    # install exact, locked dependencies
 npm run dev               # development server: http://127.0.0.1:5173/queryverdict/
 npm run typecheck         # strict TypeScript (app and tooling configs)
-npm run lint              # ESLint + resolved import-boundary check
+npm run lint              # ESLint and the import-boundary check
 npm run check:repo        # forbidden files, oversized files, known credential formats
-npm test                  # unit tests (Vitest)
-npm run vendor            # download + SHA-256-verify DuckDB extensions into public/duckdb-ext/ (build time only)
-npm run build             # type-check, vendor extensions, production build to dist/, artifact check
+npm test                  # unit tests, including real-engine tests (Vitest)
+npm run build             # type-check, notices, extensions, production build, artifact check
 npm run preview           # serve dist/ at http://127.0.0.1:4173/queryverdict/
-npm run build:harness     # test-only harness build to dist-harness/ (never deployed)
-npm run test:e2e          # browser tests (Playwright: Chromium, Firefox, WebKit)
-npm run notices           # licence inventory to build/notices.json (--release fails on anything unresolved)
-npm run notices:write     # regenerate THIRD_PARTY_NOTICES.md (npm packages + pinned upstream engine texts)
-npm run notices:fetch     # re-fetch the upstream engine licence texts and verify their SHA-256
-python3 -m unittest discover -s tests/oracle   # brute-force oracle and demo-fixture tests
-python3 scripts/fixtures/make_demo.py --check  # demo files match the generator
+npm run test:e2e          # browser tests in Chromium, Firefox and WebKit (Playwright)
+python3 -m unittest discover -s tests/oracle   # brute-force oracle for Verdict and demo fixtures
+python3 scripts/fixtures/make_demo.py --check  # demo files match their generator
 ```
 
-The first build downloads two DuckDB extensions (parquet, json) from extensions.duckdb.org and checks them against `scripts/extensions.lock.json`; at runtime the app loads them only from its own origin. Browser tests need Playwright's browsers: `npx playwright install chromium firefox webkit` (locally the Chromium project uses an installed Google Chrome instead; CI installs Playwright's Chromium).
+Browser tests need Playwright's browsers: `npx playwright install chromium firefox webkit`. Locally the Chromium project uses an installed Google Chrome; CI installs Playwright's Chromium. The full browser suite takes about 40 minutes on a laptop.
+
+Maintenance scripts: `npm run vendor` (download and verify the DuckDB extensions), `npm run build:harness` (test-only build, never deployed), `npm run notices`, `notices:write` and `notices:fetch` (licence inventory and texts).
 
 ## Project structure
 
 ```text
 src/
-  app/          bootstrap, App shell, Studio wiring, settings, links
-  core/         engine session, datasets, query runner, verdict analyzer, profiling, quality rules (no React)
-  features/     UI by feature: workspace, editor, explorer, results, verdict, profiler, quality, export, studio, landing, demo
-  stores/       small observable stores (workspace, worksheets, history, reports, analyses, …)
-  ui/           shared components (Button, Dialog, Tabs, MenuButton, Table, Tree, …)
+  app/          bootstrap, App shell, wiring, settings, links
+  core/         no React: engine session, datasets, query runner, verdict, insight (Query checks),
+                profiling, quality rules, cases (CaseLink)
+  features/     UI by feature: workspace, editor, explorer, results, verdict, checks, practice,
+                profiler, quality, cases, export, studio, landing, docs, demo, settings
+  stores/       small observable stores
+  ui/           shared components
   styles/       design tokens and CSS per area
-  demo/         the two bundled synthetic demo tables
+  demo/         synthetic demo and practice data
+tests/          unit (Vitest), e2e (Playwright), oracle (Python), fixtures
 harness/        test-only build that exposes stores to browser tests (never deployed)
-tests/          unit (Vitest), e2e (Playwright), oracle (Python brute-force checks), fixtures
 scripts/        build checks: artifact, boundaries, repository, notices, extension vendoring
-licenses/       upstream licence texts for the engine, pinned and hash-verified
-.github/        CI, issue and pull request templates
-docs/           vision, PRD, architecture, UI and design specs, decisions, progress, evidence
-spikes/         feasibility research (separate from the application)
+licenses/       upstream engine licence texts, pinned and hash-verified
+docs/           user guide, privacy, architecture, specifications and project records
+spikes/         early feasibility research, separate from the application
 test_datasets/  small synthetic CSVs for trying Verdict by hand
 ```
 
+## Documentation
+
+| For | Read |
+|---|---|
+| Using the app (also inside it, under **Docs**) | [User guide](docs/USER_GUIDE.md) · [Privacy](docs/PRIVACY.md) |
+| Contributing | [Contributing](CONTRIBUTING.md) · [Agent and contributor rules](AGENTS.md) · [Security policy](SECURITY.md) |
+| Releases | [Changelog](CHANGELOG.md) · [Release checklist](docs/RELEASE_CHECKLIST.md) |
+| How it is built | [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Testing strategy](docs/TESTING_STRATEGY.md) · [All documents](docs/README.md) |
+
+## Demo data
+
+The [demo files](src/demo/orders.csv) and the practice shop are original synthetic data made for this project. Every value is invented and describes no real person or organisation. The demo generator, [`make_demo.py`](scripts/fixtures/make_demo.py), is deterministic and also writes independently computed answers that the tests compare against. The practice shop is generated inside the engine by [`practice.ts`](src/demo/practice.ts).
+
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the shared rules in [AGENTS.md](AGENTS.md) first: correctness findings follow a strict taxonomy, an unanalysed or unsupported query is never reported as passing, and every change comes with tests.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Correctness comes before features: findings follow a strict taxonomy, an unanalysed query is never reported as passing, and every change comes with tests.
 
 ## Licence
 
 [MIT](LICENSE) © 2026 Yuvakunaal.
 
-QueryVerdict redistributes third-party software, each part under its own licence: the DuckDB engine and its bundled components, Apache Arrow, RapidJSON, and the JavaScript packages in the bundle. Their texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which ships with the site as `THIRD_PARTY_NOTICES.txt` (linked from the footer). The engine's texts come from the upstream repositories at pinned versions ([licenses/upstream](licenses/upstream/sources.json)), because the npm package ships none.
+QueryVerdict redistributes third-party software, each part under its own licence: the DuckDB engine and its bundled components, Apache Arrow, RapidJSON and the JavaScript packages in the bundle. Their texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which ships with the site. The engine's texts come from the upstream repositories at pinned versions ([sources](licenses/upstream/sources.json)).
