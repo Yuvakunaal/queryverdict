@@ -14,6 +14,8 @@ import { Tabs } from '../../ui/Tabs';
 import { DatasetActions } from './DatasetActions';
 import { JoinKeyProfile } from './JoinKeyProfile';
 import { formatBytes, groupDigits, isPresent, ORIGIN, rowCountText, STATE } from './model';
+import type { EngineSession } from '../../core/engine/session';
+import { TypeReportView } from './TypeReportView';
 
 export type InspectorTab = 'schema' | 'preview' | 'keys';
 
@@ -31,6 +33,9 @@ export interface InspectorProps {
   readonly engineReady: boolean;
   /** The latest Verdict report and its currency (M09: join-key profile). */
   readonly report: ReportView;
+  /** For the import report (P-140). */
+  readonly session?: EngineSession | null;
+  onMove?(opener: HTMLElement): void;
 }
 
 const text = (s: string): CellText => ({ kind: 'text', text: s, truncated: false });
@@ -49,7 +54,7 @@ export function previewNotes(r: BoundedResult): string[] {
  * The dataset inspector (UI_SPECIFICATION §3): schema first; sample rows only after an explicit
  * Preview. Selecting a dataset or switching tabs never starts engine work.
  */
-export function Inspector({ entry, qualified, tab, onTab, registry, imports, preview, announcer, profile, engineReady, report }: InspectorProps) {
+export function Inspector({ entry, qualified, tab, onTab, registry, imports, preview, announcer, profile, engineReady, report, session, onMove }: InspectorProps) {
   const p = useSyncExternalStore(preview.subscribe, preview.getSnapshot);
   const state = STATE[entry.state];
   const cols = entry.columns ?? [];
@@ -100,13 +105,14 @@ export function Inspector({ entry, qualified, tab, onTab, registry, imports, pre
             {entry.origin === 'sql' && !present ? ' Tables created by SQL must be recreated with SQL.' : ''}
           </p>
         ) : null}
-        <DatasetActions entry={entry} qualified={qualified} registry={registry} imports={imports} announcer={announcer} engineReady={engineReady} onPreview={startPreview} onViewSchema={() => onTab('schema')} />
+        <DatasetActions entry={entry} qualified={qualified} registry={registry} imports={imports} announcer={announcer} engineReady={engineReady} onPreview={startPreview} onViewSchema={() => onTab('schema')} {...(onMove ? { onMove } : {})} />
       </header>
       <Tabs label={`Details of ${entry.relation}`} tabs={[{ id: 'schema', label: 'Schema' }, { id: 'preview', label: 'Preview' }, { id: 'keys', label: 'Join keys' }]} selected={tab} onSelect={onTab}>
         {tab === 'keys' ? (
           <JoinKeyProfile entry={entry} view={report} />
         ) : tab === 'schema' ? (
-          cols.length ? (
+          <>
+          {cols.length ? (
             <Table
               caption={`Schema of ${entry.relation}: ${cols.length} ${cols.length === 1 ? 'column' : 'columns'}`}
               columns={[{ name: 'Column' }, { name: 'Type' }, ...(hasNullability ? [{ name: 'Nullable' }] : [])]}
@@ -116,7 +122,9 @@ export function Inspector({ entry, qualified, tab, onTab, registry, imports, pre
             />
           ) : (
             <p className="empty-note">{present ? 'This relation has no columns.' : 'The schema is not available because the table is not in this session.'}</p>
-          )
+          )}
+          {session && present && entry.kind === 'table' && entry.source ? <TypeReportView key={`${entry.relation}-${entry.identity?.oid ?? ''}`} entry={entry} session={session} profile={profile} engineReady={engineReady} /> : null}
+          </>
         ) : (
           <div className="preview">
             {!present || entry.kind !== 'table' ? (

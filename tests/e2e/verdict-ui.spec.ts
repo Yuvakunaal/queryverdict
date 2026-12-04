@@ -8,7 +8,7 @@
 // full-width view and Back to SQL · expectation authoring · axe in every report state.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { AXE_TAGS, captureRequests, HARNESS } from './helpers';
+import { AXE_TAGS, captureRequests, HARNESS, operationsSettled } from './helpers';
 
 const APP_VIEW = `${HARNESS}?view=app`;
 const SHOTS = process.env.QV_SHOTS ?? '';
@@ -62,10 +62,11 @@ const reportView = (page: Page) => page.evaluate(() => (window as unknown as { _
 const verdict = (page: Page) => page.locator('article.verdict');
 const section = (page: Page, name: string) => verdict(page).getByRole('region', { name, exact: true });
 
-/** Clicks Analyze and waits until the analysis has settled. */
+/** Clicks Analyze and waits until the analysis, and the query checks that follow it, have settled. */
 async function analyze(page: Page) {
   await page.getByRole('button', { name: 'Analyze', exact: true }).click();
   await expect.poll(() => analysisStatus(page), { timeout: 30_000 }).toBe('settled');
+  await operationsSettled(page);
 }
 
 /** Declares an expectation through the editor form. */

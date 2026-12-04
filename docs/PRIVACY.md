@@ -34,7 +34,7 @@ Stored in the browser's `localStorage` for this site:
 | `queryverdict.theme` | `light` or `dark` | Only when you pick Light or Dark; "System" removes it | Settings → Theme → System |
 | `queryverdict.worksheets` | The drafts setting; worksheet names, their saved SQL and, while drafts are on, their current SQL | Drafts are on by default; saved text is written when you Save | Settings → Forget saved worksheets empties it, keeping only "drafts off" |
 | `queryverdict.history` | The recording setting; for each of the latest 200 Run SQL and Analyze actions: the SQL text, worksheet name, time, elapsed time, outcome, row count and a one-line result | While query history is on (the default) | Settings → Clear history, or turn history off, which empties it and keeps only "recording off" |
-| `queryverdict.settings` | The Settings you changed from their defaults: editor, results, exports and behaviour choices (no SQL, no data) | Only when a setting differs from its default; removed when all are back to default | Settings → Reset to defaults |
+| `queryverdict.settings` | The Settings you changed from their defaults: appearance, editor, results, exports and behaviour choices (no SQL, no data) | Only when a setting differs from its default; removed when all are back to default | Settings → Reset to defaults |
 | `queryverdict.folders` | The names of the folders you created and which one is active (no tables, no data) | When you create, switch or delete a folder | Delete the folders in the Explorer |
 | `queryverdict.keepDatasets` | `1` when dataset keeping is on | Only after you turn it on | Turn the setting off |
 | `queryverdict.keptDatasets` | For each kept file: table name, file name, format, size, stored file name | While dataset keeping is on | Turn the setting off, or remove the table |
@@ -50,7 +50,9 @@ To remove everything at once, clear this site's data in your browser's settings.
 
 ## Copying and downloading
 
-Nothing is put on the clipboard or downloaded until you ask.
+Nothing is put on the clipboard or downloaded until you ask. **Export → Copy result** copies the loaded rows as TSV or Markdown.
+
+Query checks, row tracing, likely relationships and the column-type report run in your browser's engine and are never stored. The practice shop is generated inside the engine; only its folder name is kept, like any folder.
 
 **Copy summary** shows exactly what it will copy. By default it leaves out the analysed SQL, table and column names and the sample keys. It still contains counts and outcomes, so it is not anonymous. Exported Verdict reports leave out SQL, names and key values, except the Markdown variant labelled "with SQL and names".
 

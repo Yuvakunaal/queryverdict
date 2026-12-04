@@ -814,6 +814,26 @@ Branch `feat/folders-v1.1` (from `main` at `51f1751`, v1.0.0 merged as PR #18). 
 
 **Verification (local, 2026-12-03):** typecheck, `npm run lint` with the boundary check, `check:repo`, `git diff --check` OK; Vitest **919/919** (64 files); Python oracle 10/10; build with notices and the artifact check OK (13 files). Full Playwright run, three browsers (34.9 min): **1034 passed, 9 failed, 10 skipped**. The 9 failures were the 320 px reflow overflow above. After the fix: shell, editor-a11y and the explorer narrow test re-run in three browsers, 53 passed, 4 skipped. caselink and explorer re-run in three browsers, 78 passed. The full suite was not re-run after this header-only CSS change. Skips are by design (Chromium-only tooling; OPFS writes unavailable in WebKit). Not verified: native Safari, screen readers, real 200 % zoom, Firefox axe (P-083), link behaviour in real messaging apps, a public deployment.
 
+### 2026-12-04: Query checks and workspace features, handed to Codex for testing (Claude Code)
+
+Branch `feat/query-checks` (from `origin/main` at `191d0e1`). **Uncommitted. Not finished: the full browser suite has known failures.** Maintainer instruction: build twenty features suggested by a prototype comparison (P-140), then hand testing to Codex.
+
+- **Built:** Query checks (`src/core/insight/`, Checks tab: findings, row journey, row flow, coverage), row tracing, practice traps, likely relationships, profiler data-quality flags, import column-type report, folder rename and table move, result-grid sort and statistics, copy as TSV and Markdown, accent colours and striped rows, editor shortcuts. The changes of commit `b7a4084` (Import menu, Query Flow padding) were applied here too, because PR #19 was merged before that commit and `main` lacks it.
+- **Verification so far (local):** typecheck, `npm run lint`, `git diff --check` OK; Vitest 956/956 at the last full run (includes real-engine tests in `tests/unit/insight/`); `tests/e2e/checks.spec.ts` Chromium 7 passed, Firefox and WebKit 12 passed, 2 skipped.
+- **Full browser suite: stopped on the maintainer's instruction after about 642 of 1077 tests, with 18 failures** (12 Chromium, 6 Firefox; the rest of Firefox and WebKit not run): `copy.spec.ts:629`, `editor-a11y.spec.ts:121`, `operations.spec.ts:273` (three variants) and `:334`, `results-render.spec.ts:355`, `settings.spec.ts:57`, `verdict-ui.spec.ts:261` and `:569`, `workspace.spec.ts:46` and `:238`. None investigated yet; each may be an outdated expectation (new tab, buttons, settings, shortcuts, queued checks operation) or a real regression.
+- **Not run:** `check:repo`, Python oracle and demo check after these changes; production build was run during e2e. Not verified: native Safari, screen readers, real 200 % zoom.
+
+### 2026-12-05: fixes after the first Codex review of P-140 (Claude Code)
+
+Branch `feat/query-checks`. **Uncommitted. Awaiting Codex re-review.** Codex reported NO-GO: 12 confirmed findings and 33 browser failures it classed as outdated or timing-related (full run: 1077 tests, 1030 passed, 35 failed, 12 skipped).
+
+- **Findings fixed:** macros (and types, sequences, views) silently lost on folder rename; comments lost on move; a view hidden behind a CTE name; many-to-many judged from keys despite a residual condition; CROSS repetition cleared when one side has one row; integer total changes hidden by the floating tolerance; DISTINCT credited with removing copies it did not; TRY_CAST measured on rows its clause never sees, and its cap unreported; nested subqueries missing from coverage; "empty result" attributed to an unused CTE; trace misattribution under LIMIT and floating values; trace replay not bounded by the pair limit; result-grid buttons clipped below the accessible target size.
+- **Real bug among the browser failures:** `operations.spec.ts` (cancel and time limit during Analyze) failed because Query checks still started afterwards. They now start only after a Verdict that finished, and stop when the user runs or analyzes something else.
+- **Outdated expectations updated:** new Checks tab, shortcut rows, settings groups, the Import menu, and SQL-count baselines taken before the queued checks had run. No assertion was weakened.
+- **Regression tests added:** real-engine tests for the findings (`tests/unit/insight/`), a browser test that a folder with a macro is not renamed, and assertions that a cancelled or time-limited Analyze starts no checks.
+
+**Verification (local, 2026-12-05):** typecheck, `npm run lint` with the boundary check, `check:repo`, `git diff --check` OK; Vitest **969/969** (68 files); Python oracle 10/10; demo data check OK; production and harness builds OK. Full Playwright run, three browsers (38.7 min): **1068 passed, 0 failed, 12 skipped**. Not verified: native Safari, screen readers, real 200 % zoom, Firefox axe (P-083).
+
 ## Next steps
 
 0. Codex review of M09 (`feat/visual-verdict`); maintainer decisions on P-099–P-104, in particular P-100 (expectation edits make a report historical) and the P-102 contradictions (row loss as observation vs mockup warning; whole-buffer Analyze vs statement at the cursor). M10 only on the maintainer's instruction.

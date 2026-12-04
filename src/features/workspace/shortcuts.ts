@@ -36,6 +36,8 @@ export function shortcuts(p: Platform): readonly Shortcut[] {
     { action: 'Leave the editor', scope: 'SQL editor', keys: ['Tab'], alt: ['Shift', 'Tab'] },
     { action: 'Undo', scope: 'SQL editor', keys: [mod, 'Z'] },
     { action: 'Redo', scope: 'SQL editor', keys: p === 'apple' ? [mod, 'Shift', 'Z'] : [mod, 'Y'] },
+    { action: 'Comment or uncomment lines', scope: 'SQL editor', keys: [mod, '/'] },
+    { action: 'Duplicate line', scope: 'SQL editor', keys: [mod, 'D'] },
     { action: 'Resize panels', scope: 'Focused divider', keys: ['Arrow keys'], alt: ['Shift', 'Arrow keys'] },
     { action: 'Smallest or largest panel', scope: 'Focused divider', keys: ['Home'], alt: ['End'] },
     { action: 'Switch tabs', scope: 'Tab list', keys: ['←'], alt: ['→'] },

@@ -131,6 +131,28 @@ function delimited(r: BoundedResult, sep: string, field: (text: string) => strin
   return lines.length ? `${lines.join('\r\n')}\r\n` : '';
 }
 
+export const MARKDOWN_ROWS = 200;
+
+/**
+ * A GitHub-flavoured Markdown table of the loaded rows (at most MARKDOWN_ROWS, said so below the
+ * table). NULL is written as *NULL*; pipes, backslashes and line breaks are escaped.
+ */
+export function resultToMarkdownTable(r: BoundedResult): string {
+  const escape = (t: string) => t.replaceAll('\\', '\\\\').replaceAll('|', '\\|').replace(/\r?\n|\r/g, '<br>').replace(/\t/g, ' ');
+  const cell = (c: CellText | undefined) => (!c || c.kind === 'null' ? '*NULL*' : c.kind === 'unsupported' ? '*not shown*' : `${escape(c.text)}${c.truncated ? '…' : ''}`);
+  const rows = r.rows.slice(0, MARKDOWN_ROWS);
+  const lines = [
+    `| ${r.columns.map((c) => escape(c.name)).join(' | ')} |`,
+    `|${r.columns.map(() => ' --- ').join('|')}|`,
+    ...rows.map((row) => `| ${r.columns.map((_, ci) => cell(row[ci])).join(' | ')} |`),
+  ];
+  const notes = [
+    ...(r.rows.length > rows.length ? [`*${n(rows.length)} of ${n(r.rows.length)} loaded rows.*`] : []),
+    ...truncationCauses(r).map((c) => `*${c}*`),
+  ];
+  return `${lines.join('\n')}\n${notes.length ? `\n${notes.join('\n\n')}\n` : ''}`;
+}
+
 /** Unique object keys for the columns: a repeated name gets " (2)", " (3)", … */
 export function columnKeys(r: BoundedResult): string[] {
   const used = new Set<string>();

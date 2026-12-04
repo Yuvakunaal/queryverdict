@@ -1,3 +1,4 @@
+import { columnFlags } from '../../core/profiling/flags';
 // Pure helpers for the column profiler view: exact percentages (BigInt, never through Number),
 // labels, outdated detection against the current data, and the JSON and Markdown exports.
 import type { DatasetEntry } from '../../core/datasets/types';
@@ -114,6 +115,8 @@ export function profileNotes(p: DatasetProfile): string[] {
   if (p.skippedColumns.length) {
     notes.push(`${p.columns.length} of ${p.columnCount} columns were profiled (at most ${p.limits.maxColumns} per run). Missing values count the profiled columns only.`);
   }
+  const unread = p.columns.filter((c) => c.typeClass === 'text' && c.flags === null);
+  if (unread.length) notes.push(`Data-quality flags could not be read for ${unread.map((c) => c.name).join(', ')}.`);
   notes.push(`Top values show at most ${p.limits.topValues} values per column; values longer than ${p.limits.valueChars} characters are cut (marked …).`);
   return notes;
 }
@@ -144,6 +147,7 @@ export function profileToJson(p: DatasetProfile): string {
       summary: { rows: p.rows, columns: p.columnCount, profiledColumns: p.columns.length, missingValues: p.missingValues, distinctRows: p.distinctRows, duplicateRows: p.duplicateRows },
       limits: p.limits,
       notes: profileNotes(p),
+      flags: columnFlags(p.relation, p.columns).map((f) => ({ column: f.column, kind: f.code, text: f.text })),
       skippedColumns: p.skippedColumns,
       columns: p.columns.map((c) => ({
         name: c.name,
@@ -192,6 +196,7 @@ export function profileToMarkdown(p: DatasetProfile): string {
     '',
     ...profileNotes(p).map((n) => `> ${n}`),
     '',
+    ...(columnFlags(p.relation, p.columns).length ? ['## Data-quality flags', '', ...columnFlags(p.relation, p.columns).map((f) => `- ${mdCell(f.text)}`), ''] : []),
     '| Column | Type | NULL % | Distinct | Duplicate values | Min | Max | Mean | Median | Std. dev. |',
     '|---|---|---:|---:|---:|---|---|---:|---:|---:|',
     ...p.columns.map((c) =>

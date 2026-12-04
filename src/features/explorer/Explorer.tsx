@@ -7,7 +7,11 @@ import { DatasetTree } from './DatasetTree';
 import { ImportDialog } from './ImportDialog';
 import { Inspector, type InspectorTab } from './Inspector';
 import { entryKey, isAmbiguous } from './model';
-import { FolderPanel } from './FolderPanel';
+import { FolderPanel, NewFolderDialog } from './FolderPanel';
+import { MenuButton } from '../../ui/MenuButton';
+import { RelationshipsDialog } from './RelationshipsDialog';
+import { MoveTableDialog, type RelocateResult } from './RelocateDialogs';
+import type { Relocation } from '../../core/datasets/relocate';
 import type { FolderStore } from '../../stores/folderStore';
 
 const noSubscribe = () => () => undefined;
@@ -36,6 +40,12 @@ export interface ExplorerOptions {
   onLoadDemo?(opener: HTMLElement): void;
   /** Folders (P-136): when given, the sidebar lists them and the datasets are the active folder's. */
   folders?: FolderStore | null;
+  /** Opens SQL in a new worksheet (a join written from a likely relationship, P-140). */
+  onOpenSql?(sql: string, name: string): void;
+  /** Opens the practice trap gallery (P-140). */
+  onPractice?(): void;
+  /** Renames a folder or moves a table (P-140). */
+  onRelocate?(r: Relocation): RelocateResult;
 }
 
 /**
@@ -56,6 +66,12 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
   const [tab, setTab] = useState<InspectorTab>('schema');
   const [importOpen, setImportOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // New folder (from the Import menu): each opening mounts a fresh dialog.
+  const [newFolder, setNewFolder] = useState({ open: false, key: 0 });
+  const [relationships, setRelationships] = useState(false);
+  const relationshipsButton = useRef<HTMLButtonElement>(null);
+  const [moving, setMoving] = useState<{ relation: string; from: string } | null>(null);
+  const moveOpener = useRef<HTMLElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const sidebarImport = useRef<HTMLButtonElement>(null);
   const datasetsHeading = useRef<HTMLHeadingElement>(null);
@@ -134,13 +150,35 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
         <h2 id="datasets-heading" ref={datasetsHeading} tabIndex={-1}>
           <span id="datasets-title">Datasets</span> {entries.length ? <span className="count">{entries.length}</span> : null}
         </h2>
-        <Button ref={sidebarImport} className="btn-small" onClick={(e) => openImport(e.currentTarget)} disabled={!engineReady}>
-          + Import
-        </Button>
+        {options.folders ? (
+          <MenuButton
+            label="+ Import"
+            title="Import a dataset or create a folder"
+            className="btn btn-small"
+            align="end"
+            disabled={!engineReady}
+            buttonRef={sidebarImport}
+            items={[
+              { label: 'Import dataset…', run: () => openImport(sidebarImport.current) },
+              { label: 'New folder…', run: () => setNewFolder((n) => ({ open: true, key: n.key + 1 })) },
+            ]}
+          >
+            + Import
+          </MenuButton>
+        ) : (
+          <Button ref={sidebarImport} className="btn-small" onClick={(e) => openImport(e.currentTarget)} disabled={!engineReady}>
+            + Import
+          </Button>
+        )}
       </div>
       {!engineReady ? <p className="sidebar-note">Import is available when the engine is ready.</p> : null}
-      {options.folders ? <FolderPanel folders={options.folders} registry={datasets.registry} engineReady={engineReady} announce={announcer.announce} /> : null}
+      {options.folders ? <FolderPanel folders={options.folders} registry={datasets.registry} engineReady={engineReady} announce={announcer.announce} {...(options.onRelocate ? { onRename: (from: string, to: string) => options.onRelocate!({ kind: 'rename-folder', from, to }) } : {})} /> : null}
       {options.folders ? <p className="fd-in">Tables in <strong>{options.folders.label(folderState?.active ?? DEFAULT_FOLDER)}</strong></p> : null}
+      {options.onOpenSql && entries.filter((e) => e.state === 'ready' && e.kind === 'table').length > 1 ? (
+        <Button ref={relationshipsButton} className="btn-small rel-open" variant="quiet" onClick={() => setRelationships(true)} disabled={!engineReady}>
+          Find likely relationships
+        </Button>
+      ) : null}
       <div className="sidebar-list">
         {entries.length || importing.length ? (
           <DatasetTree entries={entries} importing={importing} selected={selected} expanded={expanded} onSelect={select} onToggle={toggle} onShowImports={() => openImport(null)} />
@@ -158,7 +196,10 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
   const detail = (
     <div className="explorer-main">
       {entry ? (
-        <Inspector entry={entry} qualified={isAmbiguous(entry, entries)} tab={tab} onTab={setTab} registry={datasets.registry} imports={imports} preview={preview} announcer={announcer} profile={profile} engineReady={engineReady} report={report} />
+        <Inspector session={runtime.session} {...(options.onRelocate && options.folders && entry.identity ? { onMove: (el: HTMLElement) => {
+          moveOpener.current = el;
+          setMoving({ relation: entry.relation, from: entry.identity!.schema });
+        } } : {})} entry={entry} qualified={isAmbiguous(entry, entries)} tab={tab} onTab={setTab} registry={datasets.registry} imports={imports} preview={preview} announcer={announcer} profile={profile} engineReady={engineReady} report={report} />
       ) : (
         <section className="empty-state" aria-labelledby="explorer-empty">
           <h2 id="explorer-empty">Select a dataset</h2>
@@ -183,6 +224,9 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
         {options.onLoadDemo ? (
           <Button onClick={(e) => options.onLoadDemo?.(e.currentTarget)}>Load demo</Button>
         ) : null}
+        {options.onPractice ? (
+          <Button variant="quiet" onClick={() => options.onPractice?.()}>Practice traps</Button>
+        ) : null}
       </div>
       <ol className="next-steps">
         <li>Import one or more CSV, TSV, JSON, NDJSON or Parquet files as session tables.</li>
@@ -192,7 +236,22 @@ export function useExplorer(runtime: EngineRuntime, options: ExplorerOptions = {
     </section>
   );
 
-  const dialog = <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} returnFocus={returnFocus} imports={imports} entries={entries} limits={profile.imports} engineReady={engineReady} {...(folderStore ? { targetFolder: folderStore.label(folderState?.active ?? DEFAULT_FOLDER) } : {})} />;
+  const dialog = (
+    <>
+      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} returnFocus={returnFocus} imports={imports} entries={entries} limits={profile.imports} engineReady={engineReady} {...(folderStore ? { targetFolder: folderStore.label(folderState?.active ?? DEFAULT_FOLDER) } : {})} />
+      {relationships ? (
+        <RelationshipsDialog runtime={runtime} returnFocus={relationshipsButton} onClose={() => setRelationships(false)} onWriteJoin={(sql, name) => {
+          setRelationships(false);
+          options.onOpenSql?.(sql, name);
+        }} />
+      ) : null}
+      {moving && options.folders && options.onRelocate ? (
+        <MoveTableDialog relation={moving.relation} from={moving.from} folders={options.folders.getSnapshot().folders} label={options.folders.label} returnFocus={moveOpener} onClose={() => setMoving(null)}
+          onMove={(relation, from, to) => options.onRelocate!({ kind: 'move-table', relation, from, to })} announce={announcer.announce} />
+      ) : null}
+      {options.folders ? <NewFolderDialog key={newFolder.key} open={newFolder.open} folders={options.folders} registry={datasets.registry} returnFocus={sidebarImport} onClose={() => setNewFolder((n) => ({ ...n, open: false }))} announce={announcer.announce} /> : null}
+    </>
+  );
 
   return { sidebar, drawerToggle, detail, getStarted, dialog, selectedName: entry?.relation ?? null };
 }

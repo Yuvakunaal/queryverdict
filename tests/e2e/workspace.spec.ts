@@ -5,7 +5,7 @@
 // The editor fixture view checks the SqlEditor contract on its own.
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
-import { APP_ORIGIN, captureRequests, HARNESS, WORKSPACE } from './helpers';
+import { APP_ORIGIN, captureRequests, HARNESS, WORKSPACE, chooseImport, operationsSettled } from './helpers';
 
 const APP_VIEW = `${HARNESS}?view=app`;
 const FIXTURE = `${HARNESS}?view=editor`;
@@ -52,7 +52,7 @@ test.describe('SQL workspace (harness app view)', () => {
     await expect(page.getByRole('region', { name: 'Query' })).toContainText('DuckDB SQL');
     await expect(editor(page)).toBeVisible();
     await expect(page.locator('.cm-lineNumbers')).toBeVisible();
-    await expect(page.getByRole('tablist', { name: 'Output' }).getByRole('tab')).toHaveText(['Results', 'Chart', 'Verdict', 'Query Flow', 'Dataset', 'Execution Details', 'Messages']);
+    await expect(page.getByRole('tablist', { name: 'Output' }).getByRole('tab')).toHaveText(['Results', 'Chart', 'Verdict', 'Checks', 'Query Flow', 'Dataset', 'Execution Details', 'Messages']);
     await expect(page.getByRole('contentinfo')).toContainText('Engine ready');
     const overflow = await page.evaluate(() => ({ x: document.documentElement.scrollWidth - innerWidth, y: document.documentElement.scrollHeight - innerHeight }));
     expect(overflow).toEqual({ x: 0, y: 0 });
@@ -140,6 +140,7 @@ test.describe('SQL workspace (harness app view)', () => {
     await expect(page.locator('#ws-output-view')).toContainText('No join to analyze: this query does not read two tables.');
     await expect(page.getByRole('status')).toHaveText('Verdict: No join to analyze: this query does not read two tables.');
     await expect(editor(page)).toBeFocused();
+    await operationsSettled(page); // the query checks that follow a Verdict (P-140)
     const before = await statements(page);
 
     // Outside the editor the shortcuts do nothing. (Focus on the page body: on a focused button,
@@ -253,7 +254,7 @@ test.describe('SQL workspace (harness app view)', () => {
 
     await page.setViewportSize({ width: 800, height: 700 });
     const views = page.getByRole('tablist', { name: 'Workspace view' });
-    await expect(views.getByRole('tab')).toHaveText(['Editor', 'Results', 'Chart', 'Verdict', 'Query Flow', 'Dataset', 'Execution Details', 'Messages']);
+    await expect(views.getByRole('tab')).toHaveText(['Editor', 'Results', 'Chart', 'Verdict', 'Checks', 'Query Flow', 'Dataset', 'Execution Details', 'Messages']);
     await expect(page.getByRole('separator')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Datasets (0)' })).toBeVisible();
     await expect(editor(page)).toBeVisible();
@@ -277,7 +278,7 @@ test.describe('SQL workspace (harness app view)', () => {
   test('explorer integration: import, selecting a dataset shows it in the Dataset view; preview still bounded and explicit', async ({ page }) => {
     await ready(page);
     await type(page, 'SELECT * FROM people');
-    await page.getByRole('button', { name: '+ Import' }).click();
+    await chooseImport(page.getByRole('button', { name: '+ Import' }));
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles([fx('people.csv')]);
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();

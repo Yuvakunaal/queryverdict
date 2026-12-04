@@ -6,7 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { APP, AXE_TAGS, captureRequests, HARNESS, WORKSPACE } from './helpers';
+import { APP, AXE_TAGS, captureRequests, HARNESS, WORKSPACE, chooseImport } from './helpers';
 
 const FIX = path.resolve('tests/fixtures/import');
 const fx = (n: string) => path.join(FIX, n);
@@ -29,7 +29,7 @@ async function axe(page: Page, what: string) {
 }
 /** Imports files through the dialog with the pointer (keyboard-only import has its own test). */
 async function importFiles(page: Page, files: string[], names: Record<number, string> = {}) {
-  await page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first().click();
+  await chooseImport(page.getByRole('button', { name: /^(\+ Import|Import files)$/ }).first());
   const dialog = page.getByRole('dialog', { name: 'Import data' });
   await dialog.getByLabel('Choose local files').setInputFiles(files);
   for (const [i, name] of Object.entries(names)) await dialog.getByRole('textbox').nth(Number(i)).fill(name);
@@ -179,7 +179,7 @@ test.describe('dataset explorer (harness: restart, SQL changes, held imports)', 
     await ready(page, APP_VIEW);
     await importFiles(page, [fx('people.csv')]);
     await done(page);
-    await page.getByRole('button', { name: '+ Import' }).click();
+    await chooseImport(page.getByRole('button', { name: '+ Import' }));
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles([fx('people.csv'), fx('people.parquet')]);
     await expect(dialog.getByRole('textbox', { name: 'Table name for people.csv' })).toHaveValue('people_2');
@@ -458,7 +458,7 @@ test.describe('dataset explorer (harness: restart, SQL changes, held imports)', 
     await expect(item(page, 'two')).toHaveCount(0);
     // Re-import: after a restart, a resident 8-byte import plus re-importing the lost one would hold 16.
     await restart(page);
-    await page.getByRole('button', { name: '+ Import' }).click();
+    await chooseImport(page.getByRole('button', { name: '+ Import' }));
     await dialog.getByLabel('Choose local files').setInputFiles([file('three.csv', 'c\n7\n8\n9\n')]);
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();
     await expect(dialog.getByText(/^Finished: 1 imported/)).toBeVisible({ timeout: 20_000 });
@@ -495,7 +495,7 @@ test.describe('dataset explorer (harness: restart, SQL changes, held imports)', 
     await expect(schema.getByRole('columnheader', { name: 'Nullable' })).toBeVisible();
     await expect(schema.getByRole('row').nth(1).getByRole('cell')).toHaveText(['mandatory', 'INTEGER', 'No']);
     await expect(schema.getByRole('row').nth(2).getByRole('cell')).toHaveText(['optional', 'INTEGER', 'Yes']);
-    await page.getByRole('button', { name: '+ Import' }).click();
+    await chooseImport(page.getByRole('button', { name: '+ Import' }));
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles([fx('people.csv')]);
     await dialog.getByRole('textbox', { name: 'Table name for people.csv' }).fill('   ');

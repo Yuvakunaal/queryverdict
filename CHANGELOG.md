@@ -2,12 +2,31 @@
 
 All notable changes to QueryVerdict are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Query checks
+
+- A new **Checks** tab, run after every Analyze: whole-query measurements across CTEs, derived tables, joins, WHERE, grouping, HAVING, QUALIFY, DISTINCT, set operations and LIMIT, counted by DuckDB. Findings are suspicious patterns or observations, with evidence and a suggestion; coverage lists what was and was not checked. The single-join Verdict is unchanged.
+- Inflated SUM, COUNT and AVG with the exact once-per-row figure; WHERE after an outer join; NOT IN with NULL, `= NULL`, unknown rows; duplicate lookup identifiers, many-to-many, near-miss keys, key type differences; TRY_CAST failures; group spelling variants; DISTINCT hiding copies; LIMIT without ORDER BY; AVG skipping NULLs; empty results.
+- Row journey and row flow with samples per step; trace a result row to its source rows with copies marked.
+- Practice traps: a synthetic shop with eleven broken and fixed query pairs.
+- Checks start only after a Verdict that finished, and stop when you run or analyze something else.
+
+### Workspace
+
+- Likely relationships between tables, with **Write join**.
+- Profiler data-quality flags; an import column-type report.
+- Rename folders and move tables between them. Comments are kept; anything a copy would lose or break (constraints, views, macros and so on) is refused.
+- Result grid: sort by header, column statistics, highlighted spaces; copy as TSV or Markdown.
+- Accent colours and striped rows; Ctrl/Cmd D duplicates a line; brackets and quotes close as you type.
+- **+ Import** is one menu with *Import dataset…* and *New folder…*; Query Flow has the same padding as other tabs.
+
 ## [1.1.0] - 2026-12-03
 
 ### Folders
 
 - Folders keep the tables of different projects or tasks apart, like schemas in Snowflake.
-  - Every workspace has **Default**. Create more with **New folder**, and delete them with a confirmation.
+  - Every workspace has **Default**. Create more with **+ Import → New folder…**, and delete them with a confirmation.
 - Exactly one folder is active, and it is the only one queries can read.
   - Run SQL, Analyze, imports, the Profiler, rules, previews and editor suggestions all work in the active folder.
   - Choose it in the Explorer or in the editor toolbar.

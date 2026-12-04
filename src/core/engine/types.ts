@@ -4,7 +4,7 @@ export type Generation = number & { readonly __brand: 'Generation' };
 export type DataEpoch = number & { readonly __brand: 'DataEpoch' };
 export type OperationId = string & { readonly __brand: 'OperationId' };
 
-export type OperationKind = 'query' | 'import' | 'remove' | 'reimport' | 'verdict' | 'catalog' | 'preview';
+export type OperationKind = 'query' | 'import' | 'remove' | 'reimport' | 'verdict' | 'catalog' | 'preview' | 'checks';
 
 export type SessionState =
   | { readonly kind: 'idle' }

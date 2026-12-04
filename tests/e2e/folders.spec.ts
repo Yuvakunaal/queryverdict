@@ -4,7 +4,7 @@
 // their own folder, and axe in both themes.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { AXE_TAGS, WORKSPACE } from './helpers';
+import { AXE_TAGS, WORKSPACE, chooseImport } from './helpers';
 
 const isFirefox = (page: Page) => page.context().browser()?.browserType().name() === 'firefox';
 const status = (page: Page) => page.getByRole('status');
@@ -33,7 +33,7 @@ async function run(page: Page, sql: string) {
   return status(page).innerText();
 }
 async function newFolder(page: Page, name: string, activate = true) {
-  await page.getByRole('button', { name: 'New folder' }).click();
+  await chooseImport(page.getByRole('button', { name: '+ Import' }), 'New folder…');
   const d = page.getByRole('dialog', { name: 'New folder' });
   await d.getByLabel('Folder name').fill(name);
   if (!activate) await d.getByRole('checkbox', { name: 'Make it the active folder' }).uncheck();
@@ -131,7 +131,7 @@ test.describe('Folders (production build)', () => {
 
   test('new folder dialog validates names; panel and dialog pass axe in both themes', async ({ page }) => {
     await ready(page);
-    await page.getByRole('button', { name: 'New folder' }).click();
+    await chooseImport(page.getByRole('button', { name: '+ Import' }), 'New folder…');
     const d = page.getByRole('dialog', { name: 'New folder' });
     for (const [bad, msg] of [['1abc', /starting with a letter/], ['main', /reserved/], ['my folder', /letters, digits and underscores/i]] as const) {
       await d.getByLabel('Folder name').fill(bad);
@@ -156,7 +156,7 @@ test.describe('Folders (production build)', () => {
     await keep.check();
     await page.keyboard.press('Escape');
     await newFolder(page, 'hr');
-    await page.getByRole('button', { name: '+ Import' }).click();
+    await chooseImport(page.getByRole('button', { name: '+ Import' }));
     const dialog = page.getByRole('dialog', { name: 'Import data' });
     await dialog.getByLabel('Choose local files').setInputFiles('tests/fixtures/import/people.csv');
     await dialog.getByRole('button', { name: 'Import', exact: true }).click();

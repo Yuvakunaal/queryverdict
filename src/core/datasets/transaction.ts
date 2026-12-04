@@ -11,7 +11,8 @@ import type { Lease } from '../engine/types';
 
 const TXID_SQL = 'SELECT txid_current()::VARCHAR';
 
-export async function beginOwnTransaction(lease: Lease, action: string): Promise<void> {
+/** Refuses when the user has a transaction open (checked without side effects). */
+export async function refuseOpenTransaction(lease: Lease, action: string): Promise<void> {
   const refused = () => new RefusedError(`A transaction is open in this session. COMMIT or ROLLBACK it before ${action}.`);
   let first: string | null | undefined;
   let second: string | null | undefined;
@@ -23,6 +24,11 @@ export async function beginOwnTransaction(lease: Lease, action: string): Promise
     throw e;
   }
   if (!first || !second || first === second) throw refused();
+}
+
+export async function beginOwnTransaction(lease: Lease, action: string): Promise<void> {
+  const refused = () => new RefusedError(`A transaction is open in this session. COMMIT or ROLLBACK it before ${action}.`);
+  await refuseOpenTransaction(lease, action);
   try {
     await lease.query('BEGIN TRANSACTION', { maxRows: 1 });
   } catch (e) {

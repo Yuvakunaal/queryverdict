@@ -1,4 +1,4 @@
-import type { BrowserContext, Request } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page, type Request } from '@playwright/test';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -33,4 +33,23 @@ export async function startListener() {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return { url, hits, close: () => new Promise<void>((r) => server.close(() => r())) };
+}
+
+/**
+ * Query checks (P-140) start by themselves once a Verdict settles. Waits until no operation is
+ * queued or running, so a baseline of issued SQL taken afterwards includes them.
+ */
+export async function operationsSettled(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __qvApp: { operations: { getSnapshot(): { phase: string }[] } } }).__qvApp.operations.getSnapshot().filter((o) => o.phase !== 'settled').length), { timeout: 30_000 })
+    .toBe(0);
+}
+
+/**
+ * "+ Import" in the workspace opens a menu (Import dataset…, New folder…); "Import files" and the
+ * folder-less "+ Import" open the Import dialog directly. Clicks the button, then the item if a menu opened.
+ */
+export async function chooseImport(button: Locator, item: 'Import dataset…' | 'New folder…' = 'Import dataset…') {
+  await button.click();
+  if ((await button.getAttribute('aria-haspopup')) === 'menu') await button.page().getByRole('menuitem', { name: item }).click();
 }

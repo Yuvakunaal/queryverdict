@@ -16,13 +16,13 @@
 // that differs from what the editor last reported (an external change) replaces the document in
 // one transaction, which keeps undo history; ordinary typing never round-trips through React.
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands';
+import { copyLineDown, defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands';
 import { Annotation, Compartment, EditorSelection, EditorState, Prec, RangeSet, RangeSetBuilder, StateField } from '@codemirror/state';
 import { drawSelection, EditorView, GutterMarker, gutterLineClass, highlightActiveLineGutter, keymap, lineNumbers, placeholder, type Command } from '@codemirror/view';
 import { editorAppearance, editorFontSizeStyle } from './editorTheme';
 import { useSettings } from '../settings/context';
 import { DEFAULTS } from '../../stores/settingsStore';
-import { closeCompletion, completionKeymap } from '@codemirror/autocomplete';
+import { closeBrackets, closeBracketsKeymap, closeCompletion, completionKeymap } from '@codemirror/autocomplete';
 import { sqlCompletion, type SchemaTable } from './completion';
 import { minimalChange } from './textDiff';
 import { statementAt } from '../../core/query/sqlText';
@@ -181,6 +181,8 @@ export function SqlEditor(props: SqlEditorProps) {
         // Running closes an open suggestion list first, so it never covers the editor afterwards.
         { key: 'Mod-Enter', preventDefault: true, run: (v) => (closeCompletion(v), latest.current.onRun(), true) },
         { key: 'Shift-Mod-Enter', preventDefault: true, run: (v) => (closeCompletion(v), latest.current.onAnalyze(), true) },
+        // Duplicate the line (or the selected lines); Mod-D would otherwise bookmark the page.
+        { key: 'Mod-d', preventDefault: true, run: copyLineDown },
         { key: 'ArrowRight', run: acrossWrap(true) },
         { key: 'ArrowLeft', run: acrossWrap(false) },
       ]),
@@ -197,7 +199,9 @@ export function SqlEditor(props: SqlEditorProps) {
           history(),
           drawSelection(),
           completeC.current.of(sqlCompletion(p.schema ?? [], { enabled: s.suggestions, keywordCase: s.keywordCase })),
-          keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap]),
+          // Brackets and quotes are closed as they are typed; Mod-/ (in the default keymap) comments.
+          closeBrackets(),
+          keymap.of([...closeBracketsKeymap, ...completionKeymap, ...defaultKeymap, ...historyKeymap]),
           editorAppearance(),
           sizeC.current.of(EditorView.editorAttributes.of(editorFontSizeStyle(s.editorFontSize, DEFAULTS.editorFontSize))),
           ...(p.placeholderText ? [placeholder(p.placeholderText)] : []),

@@ -15,7 +15,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { AXE_TAGS, captureRequests, HARNESS } from './helpers';
+import { AXE_TAGS, captureRequests, HARNESS, chooseImport } from './helpers';
 
 interface Case {
   name: string;
@@ -628,8 +628,7 @@ test.describe('Copy preview in the workspace', () => {
 
   test('Dialog primitive: a cancelled file picker inside a dialog does not close it; Escape still does', async ({ page }) => {
     await ready(page);
-    const opener = page.getByRole('button', { name: /Import/ }).first();
-    await opener.click();
+    await chooseImport(page.getByRole('button', { name: /Import/ }).first());
     const d = page.getByRole('dialog', { name: 'Import data' });
     await expect(d).toBeVisible();
     // A dismissed file picker fires a bubbling `cancel` at the input (HTML); it must not dismiss the dialog.

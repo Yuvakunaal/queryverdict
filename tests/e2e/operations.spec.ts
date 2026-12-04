@@ -298,6 +298,8 @@ test.describe('operation status and cancellation (harness app view)', () => {
       await strip(page).getByRole('button', { name: 'Operation details' }).click();
       await expect(details(page).getByRole('list', { name: 'Recent operations' }).getByRole('listitem').first()).toContainText(/Cancelled: its report was withheld|^.*Cancelled/);
       await expect(details(page).getByRole('list', { name: 'Recent operations' }).getByRole('listitem').first()).not.toContainText('Finished');
+      // A cancelled analysis starts nothing else: no query checks follow it (P-140).
+      expect((await ops(page)).filter((o) => o.kind === 'checks')).toEqual([]);
     });
   }
 
@@ -347,6 +349,7 @@ test.describe('operation status and cancellation (harness app view)', () => {
     const first = details(page).getByRole('list', { name: 'Recent operations' }).getByRole('listitem').first();
     await expect(first).toContainText('Stopped at a limit: no authoritative report');
     await expect(first).not.toContainText('Finished');
+    expect((await ops(page)).filter((o) => o.kind === 'checks')).toEqual([]); // P-140
   });
 
   test('Codex M10 re-review: runtime teardown records the final settlements before detaching the stores', async ({ page }) => {

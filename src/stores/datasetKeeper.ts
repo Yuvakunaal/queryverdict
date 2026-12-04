@@ -48,6 +48,8 @@ export interface DatasetKeeper extends Store<KeeperState> {
   setEnabled(on: boolean): Promise<void>;
   /** Deletes every stored copy (the setting stays as it is). */
   clear(): Promise<void>;
+  /** Kept copies follow tables to their new folder (P-140). */
+  relocate(from: string, to: string, relations: readonly string[]): void;
   dispose(): void;
 }
 
@@ -263,6 +265,14 @@ export function createDatasetKeeper(deps: KeeperDeps): DatasetKeeper {
     },
     async clear() {
       await clearAll();
+    },
+    relocate(from, to, relations) {
+      const names = new Set(relations.map((r) => r.toLowerCase()));
+      saveManifest(store.getSnapshot().kept.map((k) => (k.folder.toLowerCase() === from.toLowerCase() && names.has(k.relation.toLowerCase()) ? { ...k, folder: to } : k)));
+      listed = new Set([...listed].map((key) => {
+        const [folder = '', relation = ''] = key.split('\u0000');
+        return folder === from.toLowerCase() && names.has(relation) ? keyOf(to, relation) : key;
+      }));
     },
     dispose() {
       offRegistry();

@@ -25,6 +25,14 @@ import { HistoryPanel, MessagesView, WorksheetsPanel } from '../studio/Panels';
 import { ExecutionDetails } from '../studio/ExecutionDetails';
 import { formatSql } from '../editor/formatSql';
 import { useSettingsStore } from '../settings/context';
+import { ChecksView } from '../checks/ChecksView';
+import { ChecksTeaser } from '../checks/ChecksTeaser';
+import { TraceDialog } from '../checks/TraceDialog';
+import { TrapGallery } from '../practice/TrapGallery';
+import { relocateData } from '../../app/relocate';
+import type { Relocation } from '../../core/datasets/relocate';
+import type { RowValues } from '../../core/insight/trace';
+import '../../styles/checks.css';
 
 export const EDITOR_INPUT_ID = 'sql-editor-input';
 const OUTPUT_VIEW_ID = 'ws-output-view';
@@ -36,6 +44,7 @@ const OUTPUT_TABS: readonly { id: OutputView; label: string }[] = [
   { id: 'results', label: 'Results' },
   { id: 'chart', label: 'Chart' },
   { id: 'verdict', label: 'Verdict' },
+  { id: 'checks', label: 'Checks' },
   { id: 'flow', label: 'Query Flow' },
   { id: 'dataset', label: 'Dataset' },
   { id: 'details', label: 'Execution Details' },
@@ -175,7 +184,13 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
     workspace.setOutput('dataset');
     setNarrowView('dataset');
   }, [workspace]);
-  const explorer = useExplorer(runtime, { onSelect, onLoadDemo, folders: studio.folders });
+  const openSql = useCallback((sql: string, name: string) => {
+    studio.worksheets.create(name, sql);
+    runtime.announcer.announce(`Opened the join in ${studio.worksheets.active().name}.sql. Run SQL when you are ready.`);
+  }, [studio.worksheets, runtime.announcer]);
+  const openPractice = useCallback(() => studio.ui.setPractice(true), [studio.ui]);
+  const relocate = useCallback((r: Relocation) => relocateData(runtime, studio, r), [runtime, studio]);
+  const explorer = useExplorer(runtime, { onSelect, onLoadDemo, folders: studio.folders, onOpenSql: openSql, onPractice: openPractice, onRelocate: relocate });
   // While nothing has been run, the Results view shows the demo's next steps once it is loaded,
   // or else the getting-started block.
   const demoPanel = <DemoPanel state={demoState} present={demoPresent} />;
@@ -200,6 +215,18 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
     },
     [workspace, runtime],
   );
+  // Query checks on the statement at the cursor (or the selection), like Analyze (P-140).
+  const runChecks = useCallback(() => {
+    const sql = workspace.getSnapshot().sql;
+    const target = targetOf(sql, workspace.selection());
+    if (target.text === '') return runtime.announcer.announce(sql.trim() === '' ? NOT_CONNECTED.empty : NOT_CONNECTED.noStatement);
+    studio.checks?.check(target.text);
+  }, [workspace, runtime.announcer, studio]);
+  const traceOpener = useRef<HTMLElement | null>(null);
+  const traceRow = useCallback((sql: string, row: number, values: RowValues, opener: HTMLElement) => {
+    traceOpener.current = opener;
+    studio.checks?.trace(sql, row, values);
+  }, [studio]);
   const run = useCallback(() => submit('run'), [submit]);
   const analyze = useCallback(() => submit('analyze'), [submit]);
 
@@ -437,9 +464,16 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
       {/* Focusable, so keyboard users can always move from the tab into its panel (APG Tabs). */}
       <div role="tabpanel" id={OUTPUT_VIEW_ID} aria-labelledby={labelTab} className="output-body" tabIndex={0}>
         {outputView === 'results' ? (
-          <ResultsPanel state={query.state} getStarted={showDemoPanel ? demoPanel : explorer.getStarted} />
+          <ResultsPanel state={query.state} getStarted={showDemoPanel ? demoPanel : explorer.getStarted} {...(studio.checks ? { onTrace: traceRow } : {})} />
         ) : outputView === 'verdict' ? (
-          detailOpen ? null : verdictPanel(false)
+          detailOpen ? null : (
+            <>
+              {studio.checks ? <ChecksTeaser store={studio.checks} editorSql={state.sql} onOpen={() => selectOutput('checks')} /> : null}
+              {verdictPanel(false)}
+            </>
+          )
+        ) : outputView === 'checks' ? (
+          studio.checks ? <ChecksView store={studio.checks} editorSql={state.sql} engineReady={!engineDown} onCheck={runChecks} /> : null
         ) : outputView === 'chart' ? (
           views.chart?.(query.state) ?? null
         ) : outputView === 'flow' ? (
@@ -506,6 +540,8 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
         {...(centerView ? { detail: centerView, detailOnNarrow: true } : detailOpen ? { detail: <section className="panel verdict-detail" aria-label="Verdict detail">{verdictPanel(true)}</section> } : {})}
       />
       {explorer.dialog}
+      {studio.checks ? <TraceDialog store={studio.checks} returnFocus={traceOpener} /> : null}
+      <TrapGallery runtime={runtime} studio={studio} workspace={workspace} />
     </>
   );
 }

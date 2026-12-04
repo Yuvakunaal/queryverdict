@@ -52,4 +52,5 @@ Out of scope:
   - the header is limited to 2 MiB, and every field is checked and copied, so unknown fields, prototype keys and over-deep nesting are refused;
   - each binary part is checked against its SHA-256 (corruption, not authenticity).
   - Tables are restored only through the transactional importer, from Parquet bytes: no SQL is built from case text. Restoring goes into a new folder, under the same folder isolation and engine lockdown as everything else.
+- **Query checks, row tracing and the workspace measurements** (`src/core/insight/`) send only read-only SELECT statements built from the engine's own parse tree of the user's query (rendered back by DuckDB) and from catalog names quoted by the app, under the same lockdown, folder isolation and time limits; cell values are rendered as text, never as markup.
 - **Pinned and verified dependencies:** exact versions and a lockfile. The DuckDB extensions are checked against SHA-256 hashes at build time (`scripts/extensions.lock.json`), and upstream licence texts against recorded hashes (`licenses/upstream/sources.json`).

@@ -41,6 +41,8 @@ export interface FolderStore extends Store<FolderState> {
   activate(name: string): void;
   /** Forgets a folder (after its schema was dropped). The active folder falls back to Default. */
   forget(name: string): void;
+  /** Records that a folder's schema was renamed (P-140). */
+  rename(from: string, to: string): void;
   /** Display name: the Default folder is "Default". */
   label(name: string): string;
 }
@@ -120,6 +122,12 @@ export function createFolderStore(session: EngineSession, storage: WorksheetStor
     keep(name) {
       if (!get().transient.includes(name)) return;
       store.set({ ...get(), transient: get().transient.filter((f) => f !== name) });
+      apply();
+    },
+    rename(from, to) {
+      if (!get().folders.includes(from)) return;
+      const swap = (f: string) => (f === from ? to : f);
+      store.set({ folders: get().folders.map(swap), active: swap(get().active), transient: get().transient.map(swap) });
       apply();
     },
     label: (name) => (name === DEFAULT_FOLDER ? 'Default' : name),

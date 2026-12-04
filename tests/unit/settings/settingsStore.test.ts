@@ -39,6 +39,8 @@ describe('settings defaults', () => {
       startView: 'landing',
       showSidebar: true,
       showInspector: true,
+      accent: 'cobalt',
+      stripedRows: false,
     });
     expect(Object.isFrozen(DEFAULTS)).toBe(true);
   });

@@ -50,6 +50,8 @@ export interface QualityStore extends Store<QualitySnapshot> {
   evaluate(ids: readonly string[]): void;
   /** Queues every enabled rule. */
   evaluateAll(): void;
+  /** Rules follow their table (or every table of a renamed folder) to the new folder (P-140). */
+  relocate(from: string, to: string, relation: string | null): void;
   /** Cancels the running check and everything queued; each is recorded as Not checked (cancelled). */
   cancel(): void;
   /** JSON text of the rules and their current results (outdated results are labelled). */
@@ -184,6 +186,14 @@ export function createQualityStore(options: QualityStoreOptions): QualityStore {
     evaluate,
     evaluateAll() {
       evaluate(store.getSnapshot().rules.map((r) => r.id));
+    },
+    relocate(from, to, relation) {
+      const s = store.getSnapshot();
+      const hit = (r: (typeof s.rules)[number]) => r.folder === from && (relation === null || r.dataset.toLowerCase() === relation.toLowerCase());
+      if (!s.rules.some(hit)) return;
+      const results = { ...s.results };
+      for (const r of s.rules.filter(hit)) delete results[r.id];
+      patch({ rules: s.rules.map((r) => (hit(r) ? { ...r, folder: to } : r)), results });
     },
     cancel() {
       const s = store.getSnapshot();

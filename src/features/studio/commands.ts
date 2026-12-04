@@ -69,6 +69,7 @@ export function buildCommands(d: CommandDeps): Command[] {
     { id: 'o-results', group: 'Navigate', label: 'Show Results', run: output('results') },
     { id: 'o-chart', group: 'Navigate', label: 'Show Chart', run: output('chart') },
     { id: 'o-verdict', group: 'Navigate', label: 'Show Verdict', run: output('verdict') },
+    { id: 'o-checks', group: 'Navigate', label: 'Show Query Checks', run: output('checks') },
     { id: 'o-flow', group: 'Navigate', label: 'Show Query Flow', run: output('flow') },
     { id: 'o-details', group: 'Navigate', label: 'Show Execution Details', run: output('details') },
     { id: 'o-messages', group: 'Navigate', label: 'Show Messages', run: output('messages') },
@@ -81,6 +82,7 @@ export function buildCommands(d: CommandDeps): Command[] {
       requestAnimationFrame(() => press('#datasets-panel .sidebar-head button'));
     } },
     { id: 'demo', group: 'Data', label: 'Load the demo (orders and customers)', run: d.requestDemo },
+    { id: 'practice', group: 'Data', label: 'Open practice traps (common mistakes on sample data)', run: () => d.studio.ui.setPractice(true) },
     ...d.entries.filter((e) => e.state === 'ready' || e.state === 'changed').map((e): Command => ({
       id: `preview-${e.origin}-${e.relation}`,
       group: 'Data',

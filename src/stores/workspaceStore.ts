@@ -5,7 +5,7 @@
 import { createStore, type Store } from './createStore';
 
 /** Output tabs (Studio, P-126, adds Chart, Query Flow, Execution Details and Messages). */
-export type OutputView = 'results' | 'chart' | 'verdict' | 'flow' | 'dataset' | 'details' | 'messages';
+export type OutputView = 'results' | 'chart' | 'verdict' | 'checks' | 'flow' | 'dataset' | 'details' | 'messages';
 
 /**
  * Panel sizes. The sidebar is in CSS pixels, or null for the default of the current breakpoint

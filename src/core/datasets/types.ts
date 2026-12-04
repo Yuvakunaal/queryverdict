@@ -1,3 +1,4 @@
+import type { Moved, Relocation } from './relocate';
 // Dataset contracts (docs/ARCHITECTURE.md §10.4, docs/IMPLEMENTATION_PLAN.md M03).
 import type { Store } from '../util/store';
 import type { DataEpoch, Generation, OperationHandle } from '../engine/types';
@@ -88,6 +89,8 @@ export interface DatasetRegistry extends Store<readonly DatasetEntry[]> {
   reimport(relation: string): OperationHandle<DatasetEntry>;
   /** Deletes a folder (schema) and every table in it (P-136). Never Default. */
   dropFolder(schema: string): OperationHandle<void>;
+  /** Renames a folder or moves a table between folders (P-140); import records move with the tables. */
+  relocate(r: Relocation, onCommitted: (moved: readonly Moved[]) => void): OperationHandle<readonly Moved[]>;
   /** Sum of the source file sizes imported on the current engine (what the combined import limit counts). */
   importedBytes(): number;
   /** The File an imported or demo table was read from (kept by this tab for re-import), if any. Default folder: the active one. */
