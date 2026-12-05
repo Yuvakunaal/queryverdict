@@ -829,6 +829,15 @@ Branch `feat/query-checks`. **Uncommitted. Awaiting Codex re-review.** Codex rep
 
 Maintainer instruction. README rewritten with five screenshots captured from the current production build (`docs/images/`); user guide contents, limits, troubleshooting and glossary extended for Query checks; privacy, contributing, documentation index and this status section updated; addenda added to the architecture and testing strategy, and a note to the UI and design specifications. Documentation only; no application code changed. Checked: relative links and section anchors in 21 documents, `check:repo`, lint, `git diff --check`, Vitest 969/969, production build, `docs.spec.ts` in three browsers (12 passed). The full browser suite was not repeated. Uncommitted.
 
+### 2026-12-05: two browser tests failed in CI on `main` (Claude Code)
+
+CI on `571591d` (documentation only): 1066 passed, 2 failed, 12 skipped. The same code had passed on the two earlier runs. Both were timing races in the tests, each reproduced locally before the fix; no application code changed.
+
+- `operations.spec.ts`, narrow screens: measured before the app switched to its narrow layout. Holding the switch back locally gave exactly the CI result (four output tabs past the edge, no page scroll). The test now waits for the narrow layout.
+- `operations.spec.ts`, import replaced during its catalog read (WebKit): the held statement could be the dataset-list read left by the earlier cancelled import, so the second import was only queued and correctly finished on the new engine. Forced locally with the same outcome. The test now waits for that read to finish, and checks the second import has committed before restarting.
+
+Verification: typecheck, lint, harness build; both tests repeated 15 times in three browsers, 90 passed. Full suite left to CI. Uncommitted.
+
 ## Next steps
 
 1. Independent re-review of P-140 (Codex); then, on the maintainer's instruction, merge `feat/query-checks`.

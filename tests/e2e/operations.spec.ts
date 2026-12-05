@@ -4,7 +4,7 @@
 // and the PRD §5 rows for queued, running, cancelling, timed-out and refused work.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { AXE_TAGS, HARNESS } from './helpers';
+import { AXE_TAGS, HARNESS, operationsSettled } from './helpers';
 
 const SHOTS = process.env.QV_SHOTS ?? '';
 type Op = { id: string; kind: string; phase: string; label?: string; terminal?: { status: string; by?: string; stop?: string; reason?: string } };
@@ -258,6 +258,9 @@ test.describe('operation status and cancellation (harness app view)', () => {
     await expect.poll(() => heldCount(page)).toBe(1);
     for (const [w, h] of [[375, 800], [720, 450]] as const) {
       await page.setViewportSize({ width: w, height: h });
+      // The app switches layouts when the browser reports the media change, which can come after the
+      // resize; measuring before then sees the wide layout in a narrow window.
+      await expect(page.getByRole('tablist', { name: 'Workspace view' })).toBeVisible();
       await expect(strip(page).getByRole('button', { name: 'Cancel operation: Running SQL (SELECT)' })).toBeVisible();
       await expect(strip(page).getByRole('button', { name: 'Operation details' })).toBeVisible();
       const wide = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && !el.closest('.visually-hidden') && !el.closest('.view-tabs')).map((el) => `${el.tagName}.${String(el.className).slice(0, 40)}`).slice(0, 6));
@@ -314,9 +317,13 @@ test.describe('operation status and cancellation (harness app view)', () => {
     const reg = () => page.evaluate(() => (window as unknown as { __qvApp: { datasets: { registry: { getSnapshot(): { relation: string; origin: string; state: string }[] } } } }).__qvApp.datasets.registry.getSnapshot());
     await expect.poll(async () => (await reg()).some((e) => e.relation === 'commit_me')).toBe(false);
     // Engine replaced while the import's catalog read is held: the import is not reported Done.
+    // The cancelled import's own dataset-list read must be over first, or it is the one held.
+    await operationsSettled(page);
     await hold(page, "^SELECT 'table'");
     await page.evaluate(() => (window as unknown as { __qvApp: Rt }).__qvApp.imports.start([{ file: new File(['a\n1\n'], 'later_lost.csv', { type: 'text/csv' }) }]));
     await expect.poll(() => heldCount(page), { timeout: 20_000 }).toBe(1);
+    // The held read is the one after this import: the import itself has committed.
+    await expect.poll(async () => (await ops(page)).find((o) => o.label === 'later_lost.csv')?.phase).toBe('settled');
     await page.evaluate(() => (window as unknown as { __qvApp: { session: { restart(r: string): Promise<void> } } }).__qvApp.session.restart('test: replaced during catalog read'));
     await hold(page, null);
     const stage = await page.evaluate(async () => {
