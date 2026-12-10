@@ -3,7 +3,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
-import { AXE_TAGS, HARNESS, chooseImport } from './helpers';
+import { AXE_TAGS, HARNESS, chooseImport, showVerdict } from './helpers';
 
 const SHOTS = process.env.QV_SHOTS ?? '';
 type Rt = { queries: { run(s: string[], src: string): void; getSnapshot(): { state: { status: string; message?: string } } }; analyses: { getSnapshot(): { status: string } } };
@@ -32,6 +32,7 @@ async function analyzeSql(page: Page, sql: string) {
   await page.getByRole('tab', { name: 'Verdict' }).first().click();
   await page.getByRole('button', { name: 'Analyze', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __qvApp: Rt }).__qvApp.analyses.getSnapshot().status), { timeout: 30_000 }).toBe('settled');
+  await showVerdict(page);
 }
 const answer = (page: Page) => page.locator('article.verdict .vd-answer');
 async function axe(page: Page, label: string) {
@@ -76,7 +77,8 @@ test.describe('Verdict answer per state (P-106)', () => {
     for (const name of ['Join overview', 'Findings', 'Witnesses']) await expect(page.getByRole('region', { name, exact: true })).toHaveCount(0);
     await expect(page.locator('form.vd-form')).toHaveCount(0);
     await expect(page.locator('article.verdict')).toContainText('Expectations apply when the query has a join');
-    await expect(page.getByRole('status')).toHaveText('Verdict: No join to analyze: this query reads a single table.');
+    // The checks measured this query, so the view moved there and said so (P-141); this is the way back.
+    await expect(page.getByRole('status')).toHaveText('Verdict: No join to analyze: this query reads a single table. Query checks counted the rows of the whole query: see the Checks tab.');
     await noJargon(page);
     await axe(page, 'no join');
     await shot(page, 'answer-no-join');
@@ -105,6 +107,7 @@ test.describe('Verdict answer per state (P-106)', () => {
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
     await page.getByRole('button', { name: 'Analyze', exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __qvApp: Rt }).__qvApp.analyses.getSnapshot().status), { timeout: 30_000 }).toBe('settled');
+    await showVerdict(page);
     await expect(answer(page).locator('.vd-answer-headline')).toHaveText(/^(The selection holds 2 statements; Analyze checks one at a time\.|This is not a single SELECT query, so there is no join to analyze\.)$/);
     await noJargon(page);
   });

@@ -412,7 +412,9 @@ test.describe('Studio (production build)', () => {
     await runSql(page);
     await expect(status(page)).toHaveText(/9 rows/);
     await page.getByRole('button', { name: 'Analyze', exact: true }).click();
-    await expect(v.locator('.vd-summary')).toContainText('Unsupported structure', { timeout: 30_000 });
+    await expect(page.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 }); // P-141
+    await page.getByRole('tab', { name: 'Verdict' }).click();
+    await expect(v.locator('.vd-summary')).toContainText('No join measured');
     await expect(v).not.toContainText('selection holds');
     await expect(v.locator('.vd-answer-headline')).toHaveText('No join to analyze: this query reads a single table.');
     await page.keyboard.press('Escape');

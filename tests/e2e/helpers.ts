@@ -46,6 +46,17 @@ export async function operationsSettled(page: Page) {
 }
 
 /**
+ * Analyze moves to the Checks tab for an unsupported query that its checks measured (P-141). For
+ * tests about the Verdict itself: waits for the checks, then goes back to the Verdict if the view
+ * moved. Harness build only (it reads the operation list).
+ */
+export async function showVerdict(page: Page) {
+  await operationsSettled(page);
+  const verdict = page.getByRole('tablist', { name: 'Output' }).getByRole('tab', { name: 'Verdict' });
+  if ((await verdict.count()) && (await verdict.getAttribute('aria-selected')) !== 'true') await verdict.click();
+}
+
+/**
  * "+ Import" in the workspace opens a menu (Import dataset…, New folder…); "Import files" and the
  * folder-less "+ Import" open the Import dialog directly. Clicks the button, then the item if a menu opened.
  */

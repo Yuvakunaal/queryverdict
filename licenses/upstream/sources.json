@@ -347,6 +347,17 @@
         "ext:v1.5.4"
       ],
       "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+    },
+    {
+      "id": "react-compiler-runtime",
+      "component": "react-compiler-runtime 1.0.0 (React compiler runtime, used by @xyflow/react)",
+      "note": "Licence of the React repository at the commit the package was published from; the npm package ships no licence file.",
+      "url": "https://raw.githubusercontent.com/facebook/react/5c15c1cd3442f28044217703b5625f98c40042ee/LICENSE",
+      "section": "packages",
+      "covers": [
+        "npm:react-compiler-runtime"
+      ],
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
     }
   ]
 }

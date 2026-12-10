@@ -222,6 +222,46 @@ describe('Profiler data-quality flags on the real engine', () => {
   });
 });
 
+describe('step lineage: which steps each step reads (the row journey diagram)', () => {
+  const lineage = async (sql: string) => {
+    const r = await check(sql);
+    const name = new Map(r.steps.map((s) => [s.id, `${s.scope}/${s.label}`]));
+    return r.steps.map((s) => [name.get(s.id), (s.inputs ?? []).map((i) => name.get(i))]);
+  };
+
+  it('a CTE feeds the READ of its name; a join reads both sides; later steps chain to the result', async () => {
+    expect(await lineage('WITH big AS (SELECT * FROM orders WHERE total > 9) SELECT c.name, count(*) FROM big b JOIN customers c ON c.customer_id = b.customer_id GROUP BY c.name LIMIT 2')).toEqual([
+      ['WITH big/SCAN orders', []],
+      ['WITH big/WHERE', ['WITH big/SCAN orders']],
+      ['Main query/READ big b', ['WITH big/WHERE']],
+      ['Main query/SCAN customers c', []],
+      ['Main query/INNER JOIN customers c', ['Main query/READ big b', 'Main query/SCAN customers c']],
+      ['Main query/GROUP BY', ['Main query/INNER JOIN customers c']],
+      ['Main query/LIMIT', ['Main query/GROUP BY']],
+      ['Result/RESULT', ['Main query/LIMIT']],
+    ]);
+  });
+
+  it('set operations read each part; a derived table feeds the join it is part of', async () => {
+    const union = await lineage('SELECT order_id FROM orders UNION ALL SELECT payment_id FROM payments');
+    expect(union.find(([n]) => n === 'Main query/UNION ALL')?.[1]).toEqual(['Main query: part 1 of UNION ALL/SCAN orders', 'Main query: part 2 of UNION ALL/SCAN payments']);
+    expect(union.at(-1)).toEqual(['Result/RESULT', ['Main query/UNION ALL']]);
+
+    const derived = await lineage('SELECT * FROM orders o JOIN (SELECT order_id, sum(amount) AS paid FROM payments GROUP BY order_id) p ON p.order_id = o.order_id');
+    expect(derived.find(([n]) => String(n).startsWith('Main query/INNER JOIN'))?.[1]).toEqual(['Main query/SCAN orders o', 'Derived table p/GROUP BY']);
+  });
+
+  it('every input names an earlier step', async () => {
+    const r = await check('SELECT DISTINCT o.status FROM orders o LEFT JOIN payments p ON p.order_id = o.order_id LEFT JOIN customers c ON c.customer_id = o.customer_id WHERE o.total > 0');
+    const seen = new Set<string>();
+    for (const s of r.steps) {
+      for (const i of s.inputs ?? []) expect(seen.has(i)).toBe(true);
+      seen.add(s.id);
+    }
+    expect(r.steps.filter((s) => s.kind === 'join').map((s) => s.inputs?.length)).toEqual([2, 2]);
+  });
+});
+
 describe('Likely relationships on the real engine', () => {
   it('finds identifier pairs, their cardinality and unmatched shares, and writes a runnable join', async () => {
     db.exec('CREATE SCHEMA rel');

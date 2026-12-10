@@ -2,7 +2,7 @@
 // only, validation of every stored and written value, blocked or failing storage, the row-limit
 // clamp, the start view, and the wiring that applies settings outside React.
 import { describe, expect, it, vi } from 'vitest';
-import { connectSettings, startHash, startupOptions } from '../../../src/app/connectSettings';
+import { applyAppearance, connectSettings, startHash, startupOptions, INSPECTOR_AUTO_MIN_PX, inspectorShown } from '../../../src/app/connectSettings';
 import { createSettingsStore, DEFAULTS, effectiveResultRows, isValidSetting, readSettings, sanitizeSettings, SETTINGS_STORAGE_KEY, type Settings } from '../../../src/stores/settingsStore';
 import type { WorksheetStorage } from '../../../src/stores/worksheetStore';
 
@@ -38,9 +38,11 @@ describe('settings defaults', () => {
       confirmCloseUnsaved: true,
       startView: 'landing',
       showSidebar: true,
-      showInspector: true,
+      showInspector: 'auto',
+      tallOutputOnAnalyze: true,
       accent: 'cobalt',
       stripedRows: false,
+      motion: 'system',
     });
     expect(Object.isFrozen(DEFAULTS)).toBe(true);
   });
@@ -91,6 +93,7 @@ describe('settings validation', () => {
       ['editorFontSize', 11], ['editorFontSize', 21], ['editorFontSize', 14.5], ['editorFontSize', '16'],
       ['lineNumbers', 'yes'], ['keywordCase', 'UPPER'], ['density', 'cosy'], ['nullDisplay', 'NIL'],
       ['resultRows', 2000], ['resultRows', '100'], ['exportFormat', 'xlsx'], ['startView', 'docs'], ['showSidebar', 1],
+      ['showInspector', 'yes'], ['showInspector', 1], ['tallOutputOnAnalyze', 'auto'],
     ];
     for (const [k, v] of bad) {
       expect(isValidSetting(k, v)).toBe(false);
@@ -149,8 +152,23 @@ describe('start view and start-up values', () => {
     expect(startHash('', DEFAULTS)).toBeNull();
   });
   it('passes wrap, sidebar and inspector to the stores created at start', () => {
-    expect(startupOptions(DEFAULTS)).toEqual({ workspace: { wrap: false }, ui: { sidebar: true, inspector: true } });
-    expect(startupOptions({ ...DEFAULTS, wrapByDefault: true, showSidebar: false, showInspector: false })).toEqual({ workspace: { wrap: true }, ui: { sidebar: false, inspector: false } });
+    expect(startupOptions(DEFAULTS, 1920)).toEqual({ workspace: { wrap: false, tallOutput: true }, ui: { sidebar: true, inspector: true } });
+    expect(startupOptions({ ...DEFAULTS, wrapByDefault: true, showSidebar: false, showInspector: false, tallOutputOnAnalyze: false }, 1920)).toEqual({ workspace: { wrap: true, tallOutput: false }, ui: { sidebar: false, inspector: false } });
+  });
+  it('opens the inspector automatically only from 1440 px, and an explicit choice wins at any width', () => {
+    expect(inspectorShown('auto', INSPECTOR_AUTO_MIN_PX - 1)).toBe(false);
+    expect(inspectorShown('auto', INSPECTOR_AUTO_MIN_PX)).toBe(true);
+    expect(startupOptions(DEFAULTS, 1280).ui.inspector).toBe(false);
+    expect(startupOptions({ ...DEFAULTS, showInspector: true }, 1280).ui.inspector).toBe(true);
+    expect(startupOptions({ ...DEFAULTS, showInspector: false }, 2560).ui.inspector).toBe(false);
+  });
+  it('keeps a choice stored by an earlier version, and stores "always shown", which is no longer the default', () => {
+    const old = memory();
+    old.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ version: 1, showInspector: false }));
+    expect(createSettingsStore(old).getSnapshot().showInspector).toBe(false);
+    const storage = memory();
+    createSettingsStore(storage).set('showInspector', true);
+    expect(createSettingsStore(storage).getSnapshot().showInspector).toBe(true);
   });
 });
 
@@ -158,7 +176,7 @@ describe('connectSettings', () => {
   it('applies the row limit at once and each later change to its target only', () => {
     const settings = createSettingsStore(null);
     const runtime = { setResultRows: vi.fn((n: number) => n) };
-    const workspace = { setWrap: vi.fn() };
+    const workspace = { setWrap: vi.fn(), setTallOutput: vi.fn() };
     const ui = { toggleSidebar: vi.fn(), toggleInspector: vi.fn() };
     const off = connectSettings(settings, { runtime, workspace, ui });
     expect(runtime.setResultRows).toHaveBeenCalledWith(1000);
@@ -170,11 +188,24 @@ describe('connectSettings', () => {
     settings.set('showInspector', false);
     expect(ui.toggleSidebar).toHaveBeenCalledWith(false);
     expect(ui.toggleInspector).toHaveBeenCalledWith(false);
+    settings.set('tallOutputOnAnalyze', false);
+    expect(workspace.setTallOutput).toHaveBeenCalledWith(false);
     settings.set('density', 'compact');
     expect(runtime.setResultRows).toHaveBeenCalledTimes(2);
     expect(workspace.setWrap).toHaveBeenCalledTimes(1);
     off();
     settings.set('resultRows', 500);
     expect(runtime.setResultRows).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('animations setting (P-142)', () => {
+  it('only “off” marks the root, and choosing the system again removes the mark', () => {
+    const root = { dataset: {} as DOMStringMap };
+    applyAppearance({ accent: 'cobalt', motion: 'off' }, root);
+    expect(root.dataset.motion).toBe('off');
+    applyAppearance({ accent: 'cobalt', motion: 'system' }, root);
+    expect(root.dataset.motion).toBeUndefined();
+    expect(isValidSetting('motion', 'reduced')).toBe(false);
   });
 });

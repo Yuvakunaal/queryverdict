@@ -13,6 +13,7 @@ import { createWorksheetStore, type WorksheetStorage, type WorksheetStore } from
 import type { WorkspaceStore } from '../stores/workspaceStore';
 import { createProfilerStore, type ProfilerStore } from '../stores/profilerStore';
 import { createChecksStore, type ChecksStore } from '../stores/checksStore';
+import { createChecksHandoff, type ChecksHandoff } from './checksHandoff';
 import { createQualityStore, type QualityStore } from '../stores/qualityStore';
 import { createDatasetKeeper, type DatasetKeeper } from '../stores/datasetKeeper';
 import type { DemoStore } from '../stores/demoStore';
@@ -78,6 +79,8 @@ export interface Studio {
   quality: QualityStore | null;
   /** Query checks and row tracing (P-140). */
   checks: ChecksStore | null;
+  /** Moves to the Checks tab when Verdict measured no join and the checks did (P-141). */
+  handoff: ChecksHandoff | null;
   /** Opt-in copies of imported datasets kept across reloads (P-129); null without storage. */
   keeper: DatasetKeeper | null;
   /** Folders and the active one (P-136), created by connectStudio before the engine starts work. */
@@ -87,7 +90,7 @@ export interface Studio {
 }
 
 export function createStudio(storage: WorksheetStorage | null, ui: Partial<StudioUi> = {}): Studio {
-  return { worksheets: createWorksheetStore(storage), history: createHistoryStore(storage), messages: createMessageStore(), ui: createStudioUi(ui), profiler: null, quality: null, checks: null, keeper: null, folders: null, cases: createCaseStore() };
+  return { worksheets: createWorksheetStore(storage), history: createHistoryStore(storage), messages: createMessageStore(), ui: createStudioUi(ui), profiler: null, quality: null, checks: null, handoff: null, keeper: null, folders: null, cases: createCaseStore() };
 }
 
 /**
@@ -105,6 +108,7 @@ export function connectStudio(runtime: EngineRuntime, workspace: WorkspaceStore,
     studio.folders ??= createFolderStore(runtime.session, keep?.storage ?? null);
     studio.profiler ??= createProfilerStore(runtime.session, runtime.profile);
     studio.checks ??= createChecksStore(runtime.session, runtime.profile);
+    studio.handoff ??= createChecksHandoff({ workspace, checks: studio.checks, announce: runtime.announcer.announce });
     studio.quality ??= createQualityStore({
       session: runtime.session, profile: runtime.profile, datasets: () => runtime.datasets.registry.getSnapshot(),
       folder: () => ({ active: runtime.session?.activeFolder ?? DEFAULT_SCHEMA, label: (n: string) => folderLabel(n) }),
@@ -189,8 +193,12 @@ export function connectStudio(runtime: EngineRuntime, workspace: WorkspaceStore,
     history.add({ kind: 'analyze', sql: s.sql, status, worksheet: worksheets.active().name, ...(summary ? { summary } : {}) });
     // A finished Verdict is followed by Query checks on the same SQL (P-140). Nothing more runs
     // after a cancelled, stale, failed or limit-stopped analysis; an unsupported join still gets the
-    // whole-query checks. They are not announced, so the Verdict's outcome stays in the status.
-    if (s.terminal.status === 'ok' && report && !['cancelled', 'stale', 'budget-exhausted', 'query-failed'].includes(report.status)) studio.checks?.check(s.sql);
+    // whole-query checks, and their results are brought forward (P-141). Otherwise they are not
+    // announced, so the Verdict's outcome stays in the status.
+    if (s.terminal.status === 'ok' && report && !['cancelled', 'stale', 'budget-exhausted', 'query-failed'].includes(report.status)) {
+      if (report.status === 'unsupported') studio.handoff?.expect(s.sql, answerFor(report, view.current, view.historicalReason).headline);
+      studio.checks?.check(s.sql);
+    }
   });
 
   // The status region's announcements, with a time and a level.
@@ -207,6 +215,7 @@ export function connectStudio(runtime: EngineRuntime, workspace: WorkspaceStore,
   return () => {
     offProfiler();
     offChecks();
+    studio.handoff?.dispose();
     studio.checks?.dispose();
     studio.profiler?.dispose();
     studio.quality?.dispose();

@@ -197,6 +197,62 @@ describe('demo store', () => {
     });
     return { store, calls, expectations, loads: () => loads, cancelled: () => cancelled, type: (t: string) => (sql = t) };
   }
+  const loaded: OperationResult<DemoLoad> = { terminal: { status: 'ok' }, value: { files: [], tables: { orders: 'orders', customers: 'customers' } }, generation: 1 as never };
+
+  function tourSetup(result: Promise<OperationResult<DemoLoad>>) {
+    const toured: string[] = [];
+    const calls: string[] = [];
+    let state = { sql: 'SELECT my_work', lastRun: null as { seq: number } | null, lastAnalyze: null };
+    const expectations = createExpectationStore();
+    const store = createDemoStore({
+      datasets: {} as Pick<Datasets, 'importer' | 'registry'>,
+      workspace: { setSql: (s) => calls.push(`sql:${s}`), getSnapshot: () => state as never },
+      expectations,
+      announcer: { announce: (m) => calls.push(m) },
+      load: () => handle(result),
+      tour: (tables) => toured.push(`${tables.orders}+${tables.customers}`),
+    });
+    return { store, toured, calls, run: () => (state = { ...state, lastRun: { seq: 1 } }) };
+  }
+
+  it('a tour (landing page) hands the example to the tour instead of replacing the editor text (P-141)', async () => {
+    const t = tourSetup(Promise.resolve(loaded));
+    t.store.load({ tour: true });
+    await tick();
+    expect(t.toured).toEqual(['orders+customers']);
+    expect(t.calls.some((c) => c.startsWith('sql:'))).toBe(false);
+    expect(t.store.getSnapshot()).toMatchObject({ status: 'loaded', example: 'applied', tour: true });
+    expect(t.calls.at(-1)).toContain('Running and analyzing the example.');
+  });
+
+  it('a load from inside the workspace never tours', async () => {
+    const t = tourSetup(Promise.resolve(loaded));
+    t.store.load();
+    await tick();
+    expect(t.toured).toEqual([]);
+    expect(t.calls).toContain(`sql:${demoQuery()}`);
+  });
+
+  it('a Run SQL started during a tour’s load stops the tour from taking over; it waits for the user', async () => {
+    let finish: (r: OperationResult<DemoLoad>) => void = () => undefined;
+    const t = tourSetup(new Promise((r) => (finish = r)));
+    t.store.load({ tour: true });
+    t.run();
+    finish(loaded);
+    await tick();
+    expect(t.toured).toEqual([]);
+    expect(t.store.getSnapshot()).toMatchObject({ example: 'pending', tour: true });
+    t.store.applyExample();
+    expect(t.toured).toEqual(['orders+customers']);
+  });
+
+  it('a failed or cancelled tour runs nothing and remembers it was a tour, for Load demo again', async () => {
+    const t = tourSetup(Promise.resolve({ terminal: { status: 'error', message: 'refused', phase: 'engine' }, value: { files: [] }, generation: null }));
+    t.store.load({ tour: true });
+    await tick();
+    expect(t.toured).toEqual([]);
+    expect(t.store.getSnapshot()).toMatchObject({ status: 'failed', tour: true });
+  });
 
   it('applies the example query and expectation only after both tables loaded; ignores a repeated request meanwhile', async () => {
     let finish: (r: OperationResult<DemoLoad>) => void = () => undefined;
@@ -306,6 +362,28 @@ describe('replacement confirmation (UI_SPECIFICATION §2)', () => {
   });
   it('running work is mentioned', () => {
     expect(demoImpact({ ...base, pendingWork: 2 }).kept).toEqual(['Work already queued or running (2 operations) continues; the demo tables load after it.']);
+  });
+});
+
+describe('replacement confirmation for the landing page demo (P-141)', () => {
+  const base: DemoImpactInput = { entries: [], sql: '', expectations: [], hasResult: false, hasReport: false, pendingWork: 0, tour: true };
+
+  it('needs no confirmation for a query in the editor alone: the example opens in its own worksheet', () => {
+    expect(demoImpact({ ...base, sql: 'SELECT 1' })).toEqual({ needsConfirmation: false, changes: [], kept: [], replacesUserWork: false });
+  });
+
+  it('says that a shown result and report are replaced, and that worksheets stay', () => {
+    const i = demoImpact({ ...base, sql: 'SELECT 1', hasResult: true, hasReport: true });
+    expect(i.needsConfirmation).toBe(true);
+    expect(i.replacesUserWork).toBe(false);
+    expect(i.changes).toEqual(['The result and the Verdict report shown now are replaced when the example is run and analyzed.']);
+    expect(i.kept).toContain('Your worksheets are not changed: the example opens in its own worksheet.');
+  });
+
+  it('still asks before replacing declared expectations', () => {
+    const i = demoImpact({ ...base, expectations: [{ kind: 'row-count', max: 3 }] });
+    expect(i.replacesUserWork).toBe(true);
+    expect(i.changes[0]).toContain('declared expectation is replaced');
   });
 });
 

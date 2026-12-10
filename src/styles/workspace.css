@@ -606,3 +606,93 @@ kbd,
 .workspace[data-no-sidebar] {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* The landing page's demo (P-141): the example's four numbers and what each analysis is for. */
+.demo-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-5);
+  position: relative;
+  margin: var(--space-3) var(--space-4) 0;
+  padding: var(--space-3) 2.5rem var(--space-3) var(--space-3);
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
+.demo-guide-tally {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+.demo-guide-tally > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+.demo-guide-tally dt {
+  color: var(--text-muted);
+}
+.demo-guide-tally dd {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.demo-guide-tally [data-tone='warning'] dd {
+  color: var(--warning-text);
+}
+.demo-guide-tally [data-tone='violation'] dd {
+  color: var(--violation-text);
+}
+.demo-guide-views {
+  flex: 1 1 22rem;
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.demo-guide-views li {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+}
+.demo-guide-views span {
+  color: var(--text-muted);
+}
+.demo-guide-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--action);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 24px;
+}
+.demo-guide-open[aria-current='true'] {
+  color: var(--text);
+  text-decoration: none;
+}
+.demo-guide-close {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+}
+@media (max-width: 899px) {
+  .demo-guide-tally {
+    grid-template-columns: repeat(2, auto);
+  }
+  .demo-guide-views li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

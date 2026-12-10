@@ -58,6 +58,11 @@ export const SCOPED_INERT_URLS = [
     reason: '@duckdb/duckdb-wasm embeds its package.json (repository field) in its browser bundle',
   },
   {
+    files: /^assets\/reactflow-[A-Za-z0-9_-]+\.js$/,
+    exact: ['https://reactflow.dev/', 'https://reactflow.dev?utm_source=attribution', 'https://$'],
+    reason: '@xyflow/react (P-143): help links inside its console warnings (the last is a template prefix), and its "React Flow" credit in the corner of a diagram, a link followed only when the user activates it; nothing is requested',
+  },
+  {
     files: /^assets\/index-[A-Za-z0-9_-]+\.js$/,
     exact: ['https://github.com/Yuvakunaal/queryverdict'],
     reason: 'The project source link on the landing page (M13, AM-010): opened in a new tab only when the user activates it; the page never requests it (navigation, not a fetch)',

@@ -3,9 +3,9 @@
 // registry, so only tables that exist are suggested. Pure: no engine calls, nothing runs. Keywords
 // are suggested in upper case by default, or lower case (Settings → Editor → Keyword case); with
 // suggestions turned off (Settings → Editor) no completion is installed at all.
-import { autocompletion, type Completion, type CompletionContext, type CompletionSource } from '@codemirror/autocomplete';
+import { autocompletion, closeCompletion, completionStatus, type Completion, type CompletionContext, type CompletionSource } from '@codemirror/autocomplete';
 import { keywordCompletionSource, schemaCompletionSource, type SQLNamespace } from '@codemirror/lang-sql';
-import { ViewPlugin } from '@codemirror/view';
+import { EditorView, ViewPlugin } from '@codemirror/view';
 import { DuckDBDialect } from './editorTheme';
 
 export interface SchemaTable {
@@ -82,6 +82,20 @@ export function completionSources(tables: readonly SchemaTable[], options: Pick<
   return [schema, keywordsUnlessMember];
 }
 
+/**
+ * CodeMirror closes an open list when the editor loses focus, but one still being prepared at that
+ * moment opens afterwards and stays over the editor, where Escape no longer reaches it. Close it.
+ * (activeElement, not hasFocus: that is also false while the browser window itself is behind.)
+ */
+const closeWhenUnfocused = EditorView.updateListener.of(({ view }) => {
+  const unfocused = () => view.root.activeElement !== view.contentDOM && completionStatus(view.state) !== null;
+  // A listener may not dispatch while an update is being applied.
+  if (unfocused()) queueMicrotask(() => unfocused() && closeCompletion(view));
+});
+
+/** How the list behaves once it exists: wheel scrolling, and closing without focus. */
+const listBehaviour = [wheelList, closeWhenUnfocused];
+
 export function sqlCompletion(tables: readonly SchemaTable[], options: CompletionOptions = {}) {
   if (options.enabled === false) return [];
   return [
@@ -92,6 +106,6 @@ export function sqlCompletion(tables: readonly SchemaTable[], options: Completio
       icons: true,
       defaultKeymap: false,
     }),
-    wheelList,
+    listBehaviour,
   ];
 }

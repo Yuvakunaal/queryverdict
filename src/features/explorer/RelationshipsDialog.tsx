@@ -1,10 +1,13 @@
 import { ArrowRight } from 'lucide-react';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { lazy, useEffect, useRef, useState, type RefObject } from 'react';
 import type { EngineRuntime } from '../../app/bootstrap';
 import { findRelationships, type Relationship, type RelationshipReport } from '../../core/insight/relationships';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
+import { LazyDiagram } from '../../ui/graph/Lazy';
+
+const RelationshipsMap = lazy(() => import('./RelationshipsMap'));
 
 type State = { readonly status: 'running' } | { readonly status: 'done'; readonly report: RelationshipReport } | { readonly status: 'failed'; readonly message: string };
 
@@ -46,6 +49,11 @@ export function RelationshipsDialog({ runtime, returnFocus, onClose, onWriteJoin
   return (
     <Dialog open title="Likely relationships" onClose={onClose} returnFocus={returnFocus} size="xl">
       <p className="muted">Columns of the active folder’s tables that look like they link, measured exactly. These are suggestions, not declared keys.</p>
+      {state.status === 'done' && state.report.relationships.length ? (
+        <LazyDiagram>
+          <RelationshipsMap relationships={state.report.relationships} />
+        </LazyDiagram>
+      ) : null}
       {state.status === 'running' ? <p aria-busy="true">Comparing identifier columns…</p> : state.status === 'failed' ? <p>{state.message}</p> : state.report.relationships.length ? (
         <ul className="rel-list">
           {state.report.relationships.map((r) => (

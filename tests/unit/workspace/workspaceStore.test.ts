@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createWorkspaceStore, DEFAULT_LAYOUT, LAYOUT_LIMITS, LAYOUT_PRESETS } from '../../../src/stores/workspaceStore';
+import { ANALYSIS_EDITOR_FRACTION, createWorkspaceStore, DEFAULT_LAYOUT, LAYOUT_LIMITS, LAYOUT_PRESETS } from '../../../src/stores/workspaceStore';
 
 describe('workspaceStore (M05, session only)', () => {
   it('starts empty, results selected, default layout, no requests', () => {
@@ -41,6 +41,34 @@ describe('workspaceStore (M05, session only)', () => {
     expect(analyze.seq).toBeGreaterThan(run.seq);
     expect(w.getSnapshot()).toMatchObject({ output: 'verdict', lastRun: run, lastAnalyze: { kind: 'analyze', sql: 'SELECT 2' } });
     expect(w.getSnapshot().sql).toBe('SELECT 1'); // submitting never clears the editor (UI_SPECIFICATION §4)
+  });
+
+  it('Analyze gives the output more height, only from the default split; Run SQL does not', () => {
+    const w = createWorkspaceStore();
+    w.request('run', 'SELECT 1');
+    expect(w.getSnapshot().layout.editorFraction).toBe(DEFAULT_LAYOUT.editorFraction);
+    w.request('analyze', 'SELECT 1');
+    expect(w.getSnapshot().layout.editorFraction).toBe(ANALYSIS_EDITOR_FRACTION);
+    w.setLayout({ editorFraction: 0.7 });
+    w.request('analyze', 'SELECT 1');
+    expect(w.getSnapshot().layout.editorFraction).toBe(0.7);
+    w.setLayout(LAYOUT_PRESETS.reset);
+    w.request('analyze', 'SELECT 1');
+    expect(w.getSnapshot().layout.editorFraction).toBe(ANALYSIS_EDITOR_FRACTION);
+  });
+
+  it('the taller output can be turned off, which also restores a split it had changed (not a chosen one)', () => {
+    const off = createWorkspaceStore({ tallOutput: false });
+    off.request('analyze', 'SELECT 1');
+    expect(off.getSnapshot().layout.editorFraction).toBe(DEFAULT_LAYOUT.editorFraction);
+    const w = createWorkspaceStore();
+    w.request('analyze', 'SELECT 1');
+    w.setTallOutput(false);
+    expect(w.getSnapshot().layout.editorFraction).toBe(DEFAULT_LAYOUT.editorFraction);
+    w.setLayout({ editorFraction: 0.6 });
+    w.setTallOutput(true);
+    w.setTallOutput(false);
+    expect(w.getSnapshot().layout.editorFraction).toBe(0.6);
   });
 
   it('never touches browser storage', () => {

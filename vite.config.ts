@@ -43,7 +43,16 @@ export default defineConfig({
   plugins: [react(), metaCsp(), licenceFiles()],
   define: { __DUCKDB_WASM_VERSION__: JSON.stringify(duckdbPkg.version) },
   optimizeDeps: { exclude: ['@duckdb/duckdb-wasm'] },
-  build: { target: 'es2022', outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 0, sourcemap: false },
+  build: {
+    target: 'es2022',
+    outDir: 'dist',
+    emptyOutDir: true,
+    assetsInlineLimit: 0,
+    sourcemap: false,
+    // React Flow and what only it uses, in one file of its own: loaded when a diagram is first shown
+    // (P-143), and the one file whose inert URL strings scripts/check-artifact.mjs allows.
+    rolldownOptions: { output: { codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: 'reactflow', test: /node_modules[\\/](@xyflow|d3-[a-z]+|zustand|classcat|react-compiler-runtime)[\\/]/ }] } } },
+  },
   preview: { host: '127.0.0.1' },
   server: { host: '127.0.0.1' },
 });

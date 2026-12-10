@@ -44,6 +44,12 @@ export class Collector {
     return id;
   }
 
+  /** Records which steps feed `step`; unmeasured ones are left out, never guessed. */
+  link(step: string, from: readonly (string | null | undefined)[]): void {
+    const i = this.steps.findIndex((x) => x.id === step);
+    if (i >= 0) this.steps[i] = { ...(this.steps[i] as FlowStep), inputs: from.filter((x): x is string => !!x) };
+  }
+
   find(f: CheckFinding): void {
     if (this.findings.some((x) => x.code === f.code && x.step === f.step && x.title === f.title)) return;
     this.findings.push(f);

@@ -4,18 +4,18 @@
 
 ## Current phase
 
-**Implementation (Phase 7).** Version 1.1.0 is merged to `main`. Query checks and the workspace features beside them (P-140) are committed on `feat/query-checks`, awaiting an independent re-review and merge. The application runs locally and is not deployed; public deployment waits for browser and dataset-limit qualification (M15). Research spikes remain under `spikes/`; the Replit prototype folder `Query-Verdict-by-replit/` is git-ignored and must not be committed.
+**Implementation (Phase 7).** Version 1.1.0 and the Query checks (P-140) are merged to `main`. Getting to the evidence (P-141), motion (P-142) and diagrams (P-143) are on `feat/analysis-discoverability`, uncommitted, awaiting independent review. The application runs locally and is not deployed; public deployment waits for browser and dataset-limit qualification (M15). Research spikes remain under `spikes/`; the Replit prototype folder `Query-Verdict-by-replit/` is git-ignored and must not be committed.
 
-Last updated: 2026-12-05
+Last updated: 2026-12-11
 
 ## Status summary
 
 | Area | Status |
 |---|---|
-| Application | Workspace, Verdict, Studio, folders and CaseLink merged (version 1.1.0). Query checks (P-140) on `feat/query-checks` |
-| Tests | Latest full run, 2026-12-05, local: Vitest 969/969, Python oracle 10/10, Playwright in three browsers 1068 passed, 0 failed, 12 skipped |
-| Review | First Codex review of P-140: NO-GO; findings fixed, re-review pending |
-| Licence | MIT, with generated third-party notices (P-133, P-134) |
+| Application | Workspace, Verdict, Studio, folders, CaseLink (version 1.1.0) and Query checks (P-140) merged. P-141 to P-143 on `feat/analysis-discoverability` |
+| Tests | Latest full run, 2026-12-10, local: Vitest 1008/1008, Python oracle 10/10, Playwright in three browsers 1134 passed, 0 failed, 12 skipped (41.4 min) |
+| Review | P-141 to P-143 not yet reviewed |
+| Licence | MIT, with generated third-party notices (P-133, P-134). One dependency under MIT with Commons Clause awaits the maintainer's confirmation (P-142) |
 | Specifications | PRD, architecture, UI, design and testing documents were written as proposals; [DECISIONS.md](DECISIONS.md) records what was decided |
 | Deployment | Not configured |
 | Benchmarks and limits | Dataset limits provisional; qualification (M15) not done. Earlier measurements are in [FEASIBILITY.md](FEASIBILITY.md) |
@@ -838,9 +838,39 @@ CI on `571591d` (documentation only): 1066 passed, 2 failed, 12 skipped. The sam
 
 Verification: typecheck, lint, harness build; both tests repeated 15 times in three browsers, 90 passed. Full suite left to CI. Uncommitted.
 
+### 2026-12-10: getting to the evidence (P-141), motion (P-142) and diagrams (P-143) (Claude Code)
+
+Maintainer instructions: act on an external review of the workspace, then use Animate UI on the landing page and where it helps in the workspace, then React Flow where it is needed.
+
+- **P-141:** Analyze opens Checks when Verdict does not support the query; "No join measured" and coverage notes outside the findings count; the landing demo goes straight to the evidence in its own worksheet; inspector automatic and taller results after Analyze; the engine starts only when the workspace, demo or a case is opened.
+- **P-142:** Animate UI components and Motion; Settings → Animations; reviewed-licence entry in the notices generator.
+- **P-143:** React Flow for Query Flow, a branching row journey (the checks engine now records which steps each step reads) and a table map for likely relationships; loaded on demand.
+- **Found and fixed while testing:** 124 px horizontal overflow of the Verdict sections at 390 px; focus moving to Run SQL after the demo; the theme switch naming the wrong theme in a static render; a theme choice lost when the page was reloaded during the wipe; editor suggestions opening after the editor had lost focus (older than this work, exposed by the wider editor).
+- **Tests added:** `tests/unit/app/`, `tests/unit/verdict-ui/summary.test.ts`, `tests/e2e/discoverability.spec.ts`, `tests/e2e/motion.spec.ts`, `tests/e2e/diagrams.spec.ts`, `tests/unit/graph/`, lineage cases on the real engine, cases in the settings, notices and demo tests. Expectations that described the replaced behaviour were updated.
+
+**Load measurements.** `node scripts/perf/measure-load.mjs --trials 5 --dwell 10000` (add `--mbps 20 --latency 40` for the slow link), on `npm run build`. Chrome 158.0.8127.108 headless, Apple M2 8 GB, Darwin 25.5.0, cold context per trial, medians. Before: commit 3f736d9. After: 3f736d9 plus the uncommitted P-141 to P-143 changes. Data: the harness's own first query and the built-in demo.
+
+| | Loopback before | Loopback after | 20 Mbit/s + 40 ms before | 20 Mbit/s + 40 ms after |
+|---|---|---|---|---|
+| Landing bytes transferred | 9,759,116 | 592,422 | 9,759,116 | 592,422 |
+| Landing requests (WASM) | 7 (1) | 3 (0) | 7 (1) | 3 (0) |
+| Landing load / first paint, ms | 77 / 132 | 87 / 148 | 378 / 432 | 419 / 480 |
+| Open workspace at once → result, ms | 975 | 961 | 4977 | 4978 |
+| Open after 10 s reading → result, ms | 202 | 962 | 206 | 4981 |
+| Workspace address → result, ms | 989 | 1011 | 5311 | 5364 |
+| Try the demo → Verdict, ms (clicks) | 1154 (2) | 1452 (1) | 5173 (2) | 5489 (1) |
+
+- **The cost of deferring the engine:** a visitor who reads the landing page first now waits for the download after the click (0.2 s → 5.0 s on the slow link).
+- Landing load is 10 ms (loopback) to 41 ms (slow link) slower than before: the animation code is larger than what P-141 removed from parsing.
+- Waits above about a second are quantised by the harness's element polling (steps of about 0.5 s; the demo ranged 960–1466 ms on loopback), so smaller differences are not meaningful.
+- One machine and one browser; not a qualification (M15).
+
+**Verification (local, 2026-12-10):** typecheck, ESLint on `src harness scripts tests` with the boundary check, `check:repo`, `git diff --check`; Vitest **1008/1008**; Python oracle 10/10; demo data check; production and harness builds; `npm audit --omit=dev` 0 vulnerabilities. Full Playwright run in three browsers: 1134 passed, 0 failed, 12 skipped (41.4 min). Playwright's Firefox crashes its page when a script runs through a role locator on the row journey (a plain selector, clicks and keys work); stock Firefox not tested. Not verified: native Safari, screen readers, real 200 % zoom, Firefox axe (P-083), animation smoothness on low-end hardware. The Checks and Query Flow screenshots in the README were recaptured from this build.
+
 ## Next steps
 
-1. Independent re-review of P-140 (Codex); then, on the maintainer's instruction, merge `feat/query-checks`.
+1. Maintainer: confirm or reject the Commons Clause dependency (P-142).
+1. Independent review of P-141 to P-143 (Codex); then, on the maintainer's instruction, commit and merge `feat/analysis-discoverability`.
 2. Maintainer: release decision for the unreleased changes (the [release checklist](RELEASE_CHECKLIST.md); the `v1.0.0` and `v1.1.0` tags are also still to be created if wanted).
 3. Maintainer decisions still recorded as open or provisional in [DECISIONS.md](DECISIONS.md) and [SPEC_AMENDMENTS.md](SPEC_AMENDMENTS.md).
 4. Manual checks: VoiceOver (Safari), NVDA (Firefox or Chrome), real browser zoom at 200 %, native Safari.

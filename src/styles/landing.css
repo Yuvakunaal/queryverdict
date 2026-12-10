@@ -1,7 +1,8 @@
 /* Landing page (M13; DESIGN_SYSTEM §1–§4, UI_SPECIFICATION §2 and §7; P-122, P-123).
    Direction: exact, forensic, a little warm; a reconciliation ledger on warm paper. Quiet chrome
    from the design tokens; the one rich element is the join ledger in the hero. System fonts, no
-   images; motion only where it explains something, and none under reduced motion. */
+   images. Motion (P-142) points at the question, the counts and the reading position; reduced motion
+   and Animations: Off draw everything still. */
 
 .landing {
   --lp-max: 1200px;
@@ -383,6 +384,10 @@
   border-top: var(--rule) solid var(--lp-hair);
 }
 .lp-tally > div {
+  display: flex;
+  flex-direction: column;
+  /* Values line up even when one label takes two lines. */
+  justify-content: space-between;
   padding: 10px 20px;
 }
 .lp-tally > div + div {
@@ -1038,5 +1043,60 @@ a.wordmark:hover {
   }
   .lp-tools li {
     padding: 24px 20px;
+  }
+}
+
+/* Motion (P-142; Animate UI) ----------------------------------------------------------------- */
+.lp-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--action);
+  transform-origin: left center;
+}
+/* A highlighter stroke under the question the page asks. */
+.lp-marker {
+  background-image: linear-gradient(transparent 68%, color-mix(in srgb, var(--action) 24%, transparent) 68%, color-mix(in srgb, var(--action) 24%, transparent) 94%, transparent 94%);
+}
+.lp-tilt {
+  min-width: 0;
+  will-change: auto !important;
+}
+.lp-tools-track {
+  position: relative;
+  margin-top: 56px;
+}
+.lp-tools-track .lp-tools {
+  margin-top: 0;
+}
+.lp-tools li {
+  position: relative;
+  z-index: 1;
+}
+.lp-tool-highlight {
+  background: var(--surface-raised);
+  pointer-events: none;
+}
+.lp-tool-icon {
+  transition: transform 220ms var(--lp-ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lp-tools li:hover .lp-tool-icon {
+    transform: translateY(-3px);
+  }
+}
+@media (max-width: 600px) {
+  .lp-tools-track {
+    margin-top: 40px;
+  }
+}
+@media (forced-colors: active) {
+  .lp-progress {
+    background: Highlight;
+  }
+  .lp-tool-highlight {
+    display: none;
   }
 }

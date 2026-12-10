@@ -30,6 +30,8 @@ export const LAYOUT_LIMITS = {
 export const SIDEBAR_DEFAULT_PX = { wide: 264, medium: 224 } as const;
 
 export const DEFAULT_LAYOUT: LayoutSizes = { sidebarPx: null, editorFraction: 0.5 };
+/** The editor's share after an Analyze, so the Verdict has room (P-141). */
+export const ANALYSIS_EDITOR_FRACTION = 0.35;
 
 /** Named presets offered as single-pointer and keyboard alternatives to dragging (DESIGN_SYSTEM §4–§5). */
 export const LAYOUT_PRESETS: Readonly<Record<'reset' | 'editor' | 'output', Partial<LayoutSizes>>> = {
@@ -62,6 +64,8 @@ export interface WorkspaceState {
 export interface WorkspaceStore extends Store<WorkspaceState> {
   setSql(sql: string): void;
   setWrap(wrap: boolean): void;
+  /** Turns the taller output after Analyze on or off (Settings). */
+  setTallOutput(on: boolean): void;
   setLayout(layout: Partial<LayoutSizes>): void;
   setOutput(view: OutputView): void;
   /** Records an explicit action and selects its output view (Results for Run SQL, Verdict for Analyze). */
@@ -81,8 +85,9 @@ export interface EditorSelectionRange {
 
 export const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
-export function createWorkspaceStore(initial: Partial<Pick<WorkspaceState, 'sql' | 'wrap'>> = {}): WorkspaceStore {
+export function createWorkspaceStore(initial: Partial<Pick<WorkspaceState, 'sql' | 'wrap'> & { tallOutput: boolean }> = {}): WorkspaceStore {
   let selection: EditorSelectionRange | null = null;
+  let tallOutput = initial.tallOutput ?? true;
   const store = createStore<WorkspaceState>({
     sql: initial.sql ?? '',
     wrap: initial.wrap ?? false,
@@ -103,6 +108,12 @@ export function createWorkspaceStore(initial: Partial<Pick<WorkspaceState, 'sql'
     setWrap(wrap) {
       if (wrap !== store.getSnapshot().wrap) update({ wrap });
     },
+    setTallOutput(on) {
+      tallOutput = on;
+      // Turning it off gives back the even split it had made uneven.
+      const { layout } = store.getSnapshot();
+      if (!on && layout.editorFraction === ANALYSIS_EDITOR_FRACTION) update({ layout: { ...layout, editorFraction: DEFAULT_LAYOUT.editorFraction } });
+    },
     setLayout(layout) {
       const cur = store.getSnapshot().layout;
       const px = layout.sidebarPx === undefined ? cur.sidebarPx : layout.sidebarPx;
@@ -117,7 +128,10 @@ export function createWorkspaceStore(initial: Partial<Pick<WorkspaceState, 'sql'
     },
     request(kind, sql) {
       const request: QueryRequest = { kind, seq: ++seq, sql };
-      update(kind === 'run' ? { lastRun: request, output: 'results' } : { lastAnalyze: request, output: 'verdict' });
+      // Only the default split changes: a split the user chose stays as it is.
+      const { layout } = store.getSnapshot();
+      const taller = tallOutput && layout.editorFraction === DEFAULT_LAYOUT.editorFraction;
+      update(kind === 'run' ? { lastRun: request, output: 'results' } : { lastAnalyze: request, output: 'verdict', ...(taller ? { layout: { ...layout, editorFraction: ANALYSIS_EDITOR_FRACTION } } : {}) });
       return request;
     },
     setSelection(sel) {

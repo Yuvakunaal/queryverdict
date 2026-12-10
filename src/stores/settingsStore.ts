@@ -16,6 +16,10 @@ export type ResultRows = 100 | 500 | 1000;
 export type ExportFormat = 'csv' | 'tsv' | 'json';
 export type StartView = 'landing' | 'workspace';
 export type Accent = 'cobalt' | 'teal' | 'plum' | 'rust' | 'graphite';
+/** 'off' draws the interface still; 'system' follows the operating system's reduced-motion setting (P-142). */
+export type Motion = 'system' | 'off';
+/** Whether the inspector is open at start: 'auto' opens it only in wide windows (P-141). */
+export type InspectorChoice = boolean | 'auto';
 
 export interface Settings {
   // Editor
@@ -36,10 +40,13 @@ export interface Settings {
   readonly confirmCloseUnsaved: boolean;
   readonly startView: StartView;
   readonly showSidebar: boolean;
-  readonly showInspector: boolean;
+  readonly showInspector: InspectorChoice;
+  /** Analyze gives the output pane more height, until the split is resized by hand (P-141). */
+  readonly tallOutputOnAnalyze: boolean;
   // Appearance
   readonly accent: Accent;
   readonly stripedRows: boolean;
+  readonly motion: Motion;
 }
 
 export const SETTINGS_STORAGE_KEY = 'queryverdict.settings';
@@ -66,9 +73,11 @@ export const DEFAULTS: Settings = Object.freeze({
   confirmCloseUnsaved: true,
   startView: 'landing',
   showSidebar: true,
-  showInspector: true,
+  showInspector: 'auto',
+  tallOutputOnAnalyze: true,
   accent: 'cobalt',
   stripedRows: false,
+  motion: 'system',
 });
 
 const oneOf = <T>(values: readonly T[]) => (v: unknown): v is T => values.includes(v as T);
@@ -90,9 +99,11 @@ const VALID: { readonly [K in keyof Settings]: (v: unknown) => v is Settings[K] 
   confirmCloseUnsaved: bool,
   startView: oneOf<StartView>(['landing', 'workspace']),
   showSidebar: bool,
-  showInspector: bool,
+  showInspector: oneOf<InspectorChoice>(['auto', true, false]),
+  tallOutputOnAnalyze: bool,
   accent: oneOf(ACCENTS),
   stripedRows: bool,
+  motion: oneOf<Motion>(['system', 'off']),
 };
 
 const KEYS = Object.keys(DEFAULTS) as (keyof Settings)[];

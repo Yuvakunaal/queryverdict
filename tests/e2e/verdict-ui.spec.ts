@@ -8,7 +8,7 @@
 // full-width view and Back to SQL · expectation authoring · axe in every report state.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { AXE_TAGS, captureRequests, HARNESS, operationsSettled } from './helpers';
+import { AXE_TAGS, captureRequests, HARNESS, operationsSettled, showVerdict } from './helpers';
 
 const APP_VIEW = `${HARNESS}?view=app`;
 const SHOTS = process.env.QV_SHOTS ?? '';
@@ -305,6 +305,9 @@ test.describe('Visual Verdict (harness app view)', () => {
     await declare(page, 'No fan-out', { side: 'Left input' });
     await declare(page, 'Output row count', { min: '0', max: '100' });
     await analyze(page);
+    // Verdict measures nothing here and the checks do, so the view is on Checks (P-141).
+    await expect(page.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
+    await showVerdict(page);
     const v = verdict(page);
     await expect(v.locator('.vd-tags .badge')).toHaveText(['Current', 'Unsupported']);
     await expect(v.locator('.vd-answer-headline')).toHaveText('Verdict analyzes the join itself, before any WHERE filter, and this query has one.');

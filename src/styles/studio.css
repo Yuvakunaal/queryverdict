@@ -928,6 +928,7 @@
   font-size: 12px;
 }
 .vd-sections {
+  flex-wrap: wrap;
   margin: 4px 0 12px;
 }
 .vd-chips {

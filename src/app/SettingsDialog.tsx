@@ -7,6 +7,7 @@ import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import type { ThemeChoice } from '../stores/uiPrefsStore';
 import { DEFAULTS, EDITOR_FONT_SIZES, effectiveResultRows, EXPORT_FORMATS, NULL_DISPLAYS, RESULT_ROWS, type NullDisplay, type Settings, type SettingsStore, ACCENTS, type Accent } from '../stores/settingsStore';
+import { INSPECTOR_AUTO_MIN_PX } from './connectSettings';
 
 const OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -127,7 +128,10 @@ function PreferenceGroups({ settings, announce, maxResultRows }: { settings: Set
           options={[{ value: 'landing', label: def('Home page', DEFAULTS.startView === 'landing') }, { value: 'workspace', label: def('Workspace', DEFAULTS.startView === 'workspace') }]}
           onChange={(v) => change('startView', v, `Start on the ${v === 'workspace' ? 'workspace' : 'home page'}.`)} />
         <CheckRow id="set-sidebar" label="Show the sidebar" hint="At start, and now." checked={s.showSidebar} onChange={(v) => change('showSidebar', v, `Sidebar ${v ? 'shown' : 'hidden'}, also at start.`)} />
-        <CheckRow id="set-inspector" label="Show the inspector" hint="At start, and now. Narrow windows never show it." checked={s.showInspector} onChange={(v) => change('showInspector', v, `Inspector ${v ? 'shown' : 'hidden'}, also at start.`)} />
+        <SelectRow id="set-inspector" label="Inspector" hint={`At start, and now. Automatic opens it in windows ${n(INSPECTOR_AUTO_MIN_PX)} pixels wide or more; narrow windows never show it.`} value={String(s.showInspector)}
+          options={[{ value: 'auto', label: def('Automatic', DEFAULTS.showInspector === 'auto') }, { value: 'true', label: 'Shown' }, { value: 'false', label: 'Hidden' }]}
+          onChange={(v) => change('showInspector', v === 'auto' ? 'auto' : v === 'true', v === 'auto' ? 'Inspector shown only in wide windows.' : `Inspector ${v === 'true' ? 'shown' : 'hidden'}, also at start.`)} />
+        <CheckRow id="set-tall-output" label="Taller results after Analyze" hint="Gives the Verdict more height. A split you have resized yourself is not changed." checked={s.tallOutputOnAnalyze} onChange={(v) => change('tallOutputOnAnalyze', v, `Taller results after Analyze ${on(v)}.`)} />
         <div className="set-actions">
           <Button className="btn-small" onClick={() => {
             settings.reset();
@@ -159,6 +163,10 @@ function AppearanceGroup({ settings, announce }: { settings: SettingsStore; anno
           </label>
         ))}
       </fieldset>
+      <SelectRow id="set-motion" label="Animations" hint="System follows your device’s reduced-motion setting. Off keeps everything still." value={s.motion}
+        options={[{ value: 'system', label: 'Follow system (default)' }, { value: 'off', label: 'Off' }]} onChange={(v) => {
+          if (settings.set('motion', v)) announce?.(v === 'off' ? 'Animations off.' : 'Animations follow the system setting.');
+        }} />
       <CheckRow id="set-striped" label="Striped result rows" hint="Shades every other row of the result grid." checked={s.stripedRows} onChange={(v) => {
         if (settings.set('stripedRows', v)) announce?.(`Striped result rows ${on(v)}.`);
       }} />

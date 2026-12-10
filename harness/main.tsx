@@ -9,6 +9,7 @@ import { createWorkspaceStore } from '../src/stores/workspaceStore';
 import { createNavigation, fixedNavigation } from '../src/stores/navigation';
 import { createDemoStore } from '../src/stores/demoStore';
 import { connectStudio, createStudio } from '../src/app/studio';
+import { openDemoTour } from '../src/app/demoTour';
 import { createSettingsStore } from '../src/stores/settingsStore';
 import { connectSettings, startupOptions } from '../src/app/connectSettings';
 import { EditorFixture } from './editor';
@@ -96,15 +97,15 @@ if (root && view === 'app-faulty') {
   const settings = createSettingsStore(params.get('storage') === '1' ? window.localStorage : null);
   const startup = startupOptions(settings.getSnapshot());
   const workspace = createWorkspaceStore(startup.workspace);
-  const demo = createDemoStore({ datasets: runtime.datasets, workspace, expectations: runtime.expectations, announcer: runtime.announcer });
+  // Studio: no browser storage in the harness (tests start clean); `&storage=1` opts in.
+  const studio = createStudio(params.get('storage') === '1' ? window.localStorage : null, startup.ui);
+  const demo = createDemoStore({ datasets: runtime.datasets, workspace, expectations: runtime.expectations, announcer: runtime.announcer, tour: (tables) => openDemoTour(runtime, workspace, studio, tables) });
   // `&landing=1`: the page follows the URL hash like production (landing first); otherwise the
   // workspace only, as before M13.
   const navigation = params.get('landing') === '1' ? createNavigation(window) : fixedNavigation('workspace');
   (window as unknown as { __qvApp: typeof runtime }).__qvApp = runtime;
   (window as unknown as { __qvWorkspace: typeof workspace }).__qvWorkspace = workspace;
   (window as unknown as { __qvDemo: typeof demo }).__qvDemo = demo;
-  // Studio: no browser storage in the harness (tests start clean); `&storage=1` opts in.
-  const studio = createStudio(params.get('storage') === '1' ? window.localStorage : null, startup.ui);
   connectStudio(runtime, workspace, studio);
   connectSettings(settings, { runtime, workspace, ui: studio.ui });
   (window as unknown as { __qvStudio: typeof studio }).__qvStudio = studio;

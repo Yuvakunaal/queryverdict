@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { createEngineRuntime } from './app/bootstrap';
+import { startEngineWhenNeeded } from './app/engineStart';
 import { DEFAULT_PROFILE, validateProfile } from './core/profile/profile';
 import { ConfigurationError } from './core/util/errors';
 import { browserDarkSchemeQuery, browserThemeStorage, createUiPrefsStore } from './stores/uiPrefsStore';
@@ -9,6 +10,7 @@ import { createWorkspaceStore } from './stores/workspaceStore';
 import { createNavigation } from './stores/navigation';
 import { createDemoStore } from './stores/demoStore';
 import { connectStudio, createStudio } from './app/studio';
+import { openDemoTour } from './app/demoTour';
 import { browserStorage } from './stores/worksheetStore';
 import { createSettingsStore } from './stores/settingsStore';
 import { connectSettings, startHash, startupOptions } from './app/connectSettings';
@@ -53,15 +55,14 @@ if (problems.length) {
   const runtime = createEngineRuntime(DEFAULT_PROFILE);
   const workspace = createWorkspaceStore(startup.workspace);
   const navigation = createNavigation(window);
-  const demo = createDemoStore({ datasets: runtime.datasets, workspace, expectations: runtime.expectations, announcer: runtime.announcer });
   // Studio (P-126): worksheets and history are kept in this browser; messages are session-only.
   const studio = createStudio(storage, startup.ui);
+  const demo = createDemoStore({ datasets: runtime.datasets, workspace, expectations: runtime.expectations, announcer: runtime.announcer, tour: (tables) => openDemoTour(runtime, workspace, studio, tables) });
   // Created before the engine is ready, so a reload can restore kept datasets and the demo.
   connectStudio(runtime, workspace, studio, { demo, storage });
   connectSettings(settings, { runtime, workspace, ui: studio.ui });
-  // The engine starts with the page, on the landing view too, so Try the demo is ready sooner
-  // (P-118; the first-load budget is measured in M15, AM-015).
-  runtime.start();
+  // The engine is downloaded and started when a view first needs it, not on the landing page (P-141).
+  startEngineWhenNeeded(navigation, runtime);
   createRoot(root).render(
     <StrictMode>
       <App prefs={prefs} runtime={runtime} workspace={workspace} navigation={navigation} demo={demo} studio={studio} settings={settings} />

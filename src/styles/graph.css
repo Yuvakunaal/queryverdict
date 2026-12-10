@@ -1,0 +1,65 @@
+/* The workspace's diagrams (P-143): React Flow's base styles dressed in the design tokens. */
+.react-flow {
+  --xy-background-color: var(--canvas);
+  --xy-background-pattern-color: var(--border);
+  --xy-edge-stroke: var(--control-border);
+  --xy-edge-stroke-width: 1.6;
+  --xy-attribution-background-color: transparent;
+}
+.react-flow__node {
+  cursor: grab;
+}
+.react-flow__node.dragging {
+  cursor: grabbing;
+}
+.react-flow__handle {
+  /* Anchors only: nothing here can be connected. */
+  opacity: 0;
+  pointer-events: none;
+}
+.react-flow__attribution {
+  left: 0;
+  right: auto;
+  font-size: 10px;
+}
+.react-flow__attribution a {
+  color: var(--text-muted);
+}
+.qv-dot {
+  display: none;
+  fill: var(--action);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='off']) .qv-dot {
+    display: inline;
+    opacity: 0;
+    animation: qv-travel 1.6s ease-in-out 2;
+  }
+  :root:not([data-motion='off']) .react-flow__node > * {
+    animation: qv-arrive 280ms ease-out both;
+  }
+}
+@keyframes qv-travel {
+  0% {
+    offset-distance: 0%;
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+@keyframes qv-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (forced-colors: active) {
+  .react-flow__edge-path {
+    stroke: CanvasText;
+  }
+}

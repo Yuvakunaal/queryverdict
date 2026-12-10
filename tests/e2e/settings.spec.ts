@@ -58,11 +58,12 @@ test.describe('Settings (production build)', () => {
     await ready(page);
     const d = await openSettings(page);
     await expect(d.locator('legend')).toHaveText(['Theme', 'Appearance', 'Accent colour', 'Editor', 'Results', 'Exports', 'Behaviour', 'Layout', 'Kept in this browser']);
-    for (const name of ['Font size', 'Keyword case', 'Row density', 'Show NULL as', 'Rows to load', 'Default format', 'Start on']) await expect(d.getByRole('combobox', { name })).toBeVisible();
-    for (const name of ['Show line numbers', 'Wrap long lines by default', 'Suggest tables, columns and keywords', 'Group digits in numbers (1,234,567)', 'Include a header row in CSV and TSV', 'Ask before closing unsaved worksheets', 'Show the sidebar', 'Show the inspector']) await expect(d.getByRole('checkbox', { name })).toBeVisible();
+    for (const name of ['Font size', 'Keyword case', 'Row density', 'Show NULL as', 'Rows to load', 'Default format', 'Start on', 'Inspector']) await expect(d.getByRole('combobox', { name })).toBeVisible();
+    for (const name of ['Show line numbers', 'Wrap long lines by default', 'Suggest tables, columns and keywords', 'Group digits in numbers (1,234,567)', 'Include a header row in CSV and TSV', 'Ask before closing unsaved worksheets', 'Show the sidebar', 'Taller results after Analyze']) await expect(d.getByRole('checkbox', { name })).toBeVisible();
     // The defaults reproduce the earlier behaviour.
     await expect(d.getByRole('combobox', { name: 'Font size' })).toHaveValue('14');
     await expect(d.getByRole('combobox', { name: 'Rows to load' })).toHaveValue('1000');
+    await expect(d.getByRole('combobox', { name: 'Inspector' })).toHaveValue('auto');
     await expect(d.getByRole('checkbox', { name: 'Ask before closing unsaved worksheets' })).toBeChecked();
     expect(await stored(page)).toBeNull();
     // Every select sits in one column.
@@ -286,7 +287,7 @@ test.describe('Settings (production build)', () => {
     await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible();
     const d = await openSettings(page);
     await d.getByRole('checkbox', { name: 'Show the sidebar' }).uncheck();
-    await d.getByRole('checkbox', { name: 'Show the inspector' }).uncheck();
+    await d.getByRole('combobox', { name: 'Inspector' }).selectOption('false');
     await d.getByRole('combobox', { name: 'Row density' }).selectOption('compact');
     await closeSettings(page);
     await expect(page.locator('#datasets-panel')).toHaveCount(0);
@@ -302,7 +303,7 @@ test.describe('Settings (production build)', () => {
     await openSettings(page);
     await dialog(page).getByRole('button', { name: 'Reset to defaults' }).click();
     await expect(status(page)).toHaveText('Editor, results, export and behaviour settings reset to their defaults.');
-    await expect(dialog(page).getByRole('checkbox', { name: 'Show the inspector' })).toBeChecked();
+    await expect(dialog(page).getByRole('combobox', { name: 'Inspector' })).toHaveValue('auto');
     await expect(dialog(page).getByRole('combobox', { name: 'Row density' })).toHaveValue('comfortable');
     await closeSettings(page);
     await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible();

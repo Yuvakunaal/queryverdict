@@ -4,6 +4,12 @@ import { APP_VERSION, SOURCE_URL } from '../../app/links';
 import type { ResolvedTheme } from '../../stores/uiPrefsStore';
 import { Button } from '../../ui/Button';
 import { Logo } from '../../ui/Logo';
+import { ThemeButton } from '../../ui/ThemeButton';
+import { Reveal, Tally } from '../../ui/motion';
+import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
+import { Tilt, TiltContent } from '@animate-ui/react/primitives/effects/tilt';
+import { ScrollProgress, ScrollProgressProvider } from '@animate-ui/react/primitives/scroll-progress';
+import { HighlightText } from '@animate-ui/react/primitives/texts/highlight';
 
 export const LANDING_TITLE_ID = 'lp-title';
 
@@ -59,10 +65,7 @@ export function External({ href, children }: { href: string; children: string })
   );
 }
 
-export function ThemeSwitch({ theme, onChange }: { theme: ResolvedTheme; onChange: (t: ResolvedTheme) => void }) {
-  const next: ResolvedTheme = theme === 'dark' ? 'light' : 'dark';
-  return (
-    <button type="button" className="lp-theme" onClick={() => onChange(next)} aria-label={`Switch to ${next} theme`} title={`Switch to ${next} theme`}>
+const themeIcon = (theme: ResolvedTheme) => (
       <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
         {theme === 'dark' ? (
           <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
@@ -73,8 +76,10 @@ export function ThemeSwitch({ theme, onChange }: { theme: ResolvedTheme; onChang
           <path d="M16.5 12.5A7 7 0 0 1 7.5 3.5a7 7 0 1 0 9 9z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
         )}
       </svg>
-    </button>
-  );
+);
+
+export function ThemeSwitch({ theme, onChange }: { theme: ResolvedTheme; onChange: (t: ResolvedTheme) => void }) {
+  return <ThemeButton className="lp-theme" theme={theme} onChange={onChange} icon={themeIcon} />;
 }
 
 /* --- The join ledger: every demo row, and the lines the join drew between them ------------- */
@@ -191,10 +196,10 @@ function HeroFigure() {
         </table>
       </div>
       <dl className="lp-tally">
-        <div><dt>In</dt><dd>{ex.leftRows}</dd></div>
-        <div><dt>Out</dt><dd>{ex.outputRows}</dd></div>
-        <div data-tone="warning"><dt>Copied</dt><dd>+{ex.extraCopies}</dd></div>
-        <div data-tone="violation"><dt>Left rows dropped</dt><dd>−{ex.leftRowsDropped}</dd></div>
+        <div><dt>In</dt><dd><Tally value={ex.leftRows} /></dd></div>
+        <div><dt>Out</dt><dd><Tally value={ex.outputRows} /></dd></div>
+        <div data-tone="warning"><dt>Copied</dt><dd><Tally prefix="+" value={ex.extraCopies} /></dd></div>
+        <div data-tone="violation"><dt>Left rows dropped</dt><dd><Tally prefix="−" value={ex.leftRowsDropped} /></dd></div>
       </dl>
       <figcaption id="lp-ledger-caption" className="lp-ledger-caption">
         <strong>Same row count. Different rows.</strong> In the demo, customers 102 and 105 each have two rows, so their orders are copied. Order 7007 (customer 107) and order 7008 (a NULL customer_id, which never matches) are dropped, and customer {ex.rightOnlyKey} has no order. {ex.leftRows} orders in, {ex.outputRows} rows out.
@@ -331,11 +336,13 @@ const SPY_IDS = ['how-it-works', 'supported-sql', 'privacy'] as const;
 
 function Tool({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: string }) {
   return (
-    <li>
-      <Icon className="lp-tool-icon" size={18} strokeWidth={1.5} aria-hidden="true" />
-      <h3>{title}</h3>
-      <p>{children}</p>
-    </li>
+    <HighlightItem asChild value={title}>
+      <li>
+        <Icon className="lp-tool-icon" size={18} strokeWidth={1.5} aria-hidden="true" />
+        <h3>{title}</h3>
+        <p>{children}</p>
+      </li>
+    </HighlightItem>
   );
 }
 
@@ -405,6 +412,10 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
             </Button>
           </div>
         </div>
+        {/* How far down the page the reader is. Decorative. */}
+        <ScrollProgressProvider global>
+          <ScrollProgress className="lp-progress" mode="scaleX" aria-hidden="true" />
+        </ScrollProgressProvider>
       </header>
 
       <main id="lp-main" className="lp-main">
@@ -418,7 +429,7 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
                 </span>
               </p>
               <h1 id={LANDING_TITLE_ID} className="lp-title" tabIndex={-1}>
-                <span>Your query passed.</span> <span className="lp-accent">Did your data?</span>
+                <span>Your query passed.</span> <span className="lp-accent"><HighlightText className="lp-marker" text="Did your data?" delay={500} transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }} /></span>
               </h1>
               <p className="lp-lede">
                 A join can run without an error and return the row count you expected, while it copies some rows and drops others. QueryVerdict runs your SQL in the browser and shows, key by key, what the join did.
@@ -436,12 +447,17 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
                 Two small synthetic tables and an example query. Nothing is uploaded.
               </p>
             </div>
-            <HeroFigure />
+            {/* A slight tilt towards the pointer: the ledger is the one object on the page. */}
+            <Tilt className="lp-tilt" maxTilt={2} perspective={1400}>
+              <TiltContent>
+                <HeroFigure />
+              </TiltContent>
+            </Tilt>
           </div>
         </section>
 
         <section className="lp-section" aria-labelledby="report-title">
-          <div className="lp-wrap lp-split">
+          <Reveal className="lp-wrap lp-split">
             <div className="lp-split-copy">
               <h2 id="report-title" className="lp-h2">The evidence, not a score</h2>
               <p className="lp-sub">
@@ -449,11 +465,11 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
               </p>
             </div>
             <ReportPreview />
-          </div>
+          </Reveal>
         </section>
 
         <section id="how-it-works" className="lp-section" aria-labelledby="how-title">
-          <div className="lp-wrap">
+          <Reveal className="lp-wrap">
             <h2 id="how-title" className="lp-h2">From a local file to join evidence</h2>
             <ol className="lp-steps" ref={rail} data-reached="0">
               <li>
@@ -472,16 +488,18 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
                 <p>Declare what the join should do, such as no fan-out or no row loss, and see the evidence behind each outcome.</p>
               </li>
             </ol>
-          </div>
+          </Reveal>
         </section>
 
         <section id="workspace-tools" className="lp-section" aria-labelledby="tools-title">
-          <div className="lp-wrap">
+          <Reveal className="lp-wrap">
             <div className="lp-tools-head">
               <h2 id="tools-title" className="lp-h2">A SQL workspace around the check</h2>
               <p className="lp-sub">Write, explore and share the query in the same tab. Imports CSV, TSV, JSON, NDJSON and Parquet.</p>
             </div>
-            <ul className="lp-tools">
+            {/* One highlight that follows the pointer from tool to tool. */}
+            <Highlight mode="parent" hover controlledItems containerClassName="lp-tools-track" className="lp-tool-highlight">
+              <ul className="lp-tools">
               <Tool icon={FileCode2} title="Worksheets">
                 SQL tabs whose drafts come back after a reload. Run SQL executes the statement at the cursor, or the selection.
               </Tool>
@@ -501,11 +519,12 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
                 Bar and line charts of a result. Results as CSV or JSON, the Verdict report as Markdown or JSON.
               </Tool>
             </ul>
-          </div>
+            </Highlight>
+          </Reveal>
         </section>
 
         <section id="supported-sql" className="lp-section" aria-labelledby="supported-title">
-          <div className="lp-wrap lp-split lp-split-top">
+          <Reveal className="lp-wrap lp-split lp-split-top">
             <div className="lp-split-copy">
               <h2 id="supported-title" className="lp-h2">Supported SQL</h2>
               <p className="lp-sub">
@@ -528,11 +547,11 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
                 Queries outside this shape are reported as unsupported, with the reason, and never as passing. Verdict does not prove a query correct, check business metrics or rewrite SQL.
               </p>
             </div>
-          </div>
+          </Reveal>
         </section>
 
         <section id="privacy" className="lp-section" aria-labelledby="privacy-title">
-          <div className="lp-wrap lp-split lp-split-top">
+          <Reveal className="lp-wrap lp-split lp-split-top">
             <div className="lp-split-copy">
               <h2 id="privacy-title" className="lp-h2">Your data stays in this tab</h2>
               <p className="lp-sub">There is no server-side database and no account. The engine is a WebAssembly build of DuckDB that runs where the page runs.</p>
@@ -551,7 +570,7 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
                 No analytics or tracking scripts. Copying and downloading (results, reports, SQL) happen only when you choose them.
               </Fact>
             </ul>
-          </div>
+          </Reveal>
         </section>
 
         <section className="lp-section lp-final" aria-labelledby="final-title">

@@ -11,16 +11,25 @@ export const FINDING_GROUPS: readonly { readonly id: string; readonly label: str
   { id: 'suspicious', label: 'Suspicious patterns', categories: ['suspicious'] },
   { id: 'observations', label: 'Observations', categories: ['observed'] },
   { id: 'unchecked', label: 'Unchecked', categories: ['expectation-unchecked'] },
-  { id: 'unavailable', label: 'Unsupported or inconclusive', categories: ['unsupported', 'inconclusive'] },
   { id: 'failures', label: 'Failures', categories: ['query-failure', 'diagnostic-failure'] },
+  { id: 'notes', label: 'Coverage notes', categories: ['unsupported', 'inconclusive'] },
 ];
+
+/** Notes about what was not analysed. They explain coverage and are never counted as findings (P-141). */
+export const isCoverageNote = (category: FindingCategory) => category === 'unsupported' || category === 'inconclusive';
+
+/** The line under the Analysis status: how many findings, or that nothing was checked. */
+export function findingsLine(report: VerdictReport): string {
+  if (report.status === 'unsupported') return 'Unsupported by Verdict, so nothing was checked.';
+  const n = findingViews(report, true).filter((f) => f.category === 'observed' || f.category === 'suspicious' || f.category === 'expectation-violation').length;
+  return n ? `${n} ${n === 1 ? 'finding' : 'findings'} from deterministic checks` : 'No findings: nothing was measured.';
+}
 
 /**
  * The top of the Verdict (P-130, in the style of a diagnostics panel): what Run SQL did, beside
  * what Analyze found. Executing successfully is never presented as the answer to correctness.
  */
 export function VerdictSummary({ execution, answer, report }: { execution: { readonly state: string; readonly detail?: string }; answer: Answer | null; report: VerdictReport | null }) {
-  const findings = report ? findingViews(report, true) : [];
   const Icon = !answer ? CircleDashed : answer.tone === 'violation' ? AlertOctagon : answer.tone === 'warning' ? AlertTriangle : answer.tone === 'success' ? CheckCircle2 : answer.tone === 'neutral' && report && (report.status === 'unsupported' || report.status === 'inconclusive') ? Ban : Info;
   return (
     <div className="vd-summary" role="group" aria-label="Execution and analysis">
@@ -36,7 +45,7 @@ export function VerdictSummary({ execution, answer, report }: { execution: { rea
           {answer ? answerLabel(answer, report) : 'Not analyzed'}
         </p>
         <p className="vd-summary-note">
-          {report ? `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'} from deterministic checks` : 'Analyze measures the join with scoped probes; nothing runs until you choose Analyze.'}
+          {report ? findingsLine(report) : 'Analyze measures the join with scoped probes; nothing runs until you choose Analyze.'}
         </p>
       </div>
     </div>
@@ -46,7 +55,7 @@ export function VerdictSummary({ execution, answer, report }: { execution: { rea
 function answerLabel(answer: Answer, report: VerdictReport | null): string {
   if (!report) return 'Not analyzed';
   switch (report.status) {
-    case 'unsupported': return 'Unsupported structure';
+    case 'unsupported': return 'No join measured';
     case 'inconclusive': return 'Inconclusive';
     case 'query-failed': return 'Query failed';
     case 'diagnostic-failed': return 'Diagnostic failed';
@@ -92,15 +101,17 @@ function Card({ f }: { f: FindingView }) {
  * toggle group (aria-pressed); "All" shows everything. Labels and tones are the core's.
  */
 export function FindingsBrowser({ report, current }: { report: VerdictReport; current: boolean }) {
-  const all = findingViews(report, current);
+  const views = findingViews(report, current);
+  const findings = views.filter((f) => !isCoverageNote(f.category));
+  const notes = views.filter((f) => isCoverageNote(f.category));
   const [group, setGroup] = useState<string>('all');
-  const groups = FINDING_GROUPS.map((g) => ({ ...g, items: all.filter((f) => g.categories.includes(f.category)) }));
-  const shown = group === 'all' ? all : (groups.find((g) => g.id === group)?.items ?? []);
+  const groups = FINDING_GROUPS.map((g) => ({ ...g, items: views.filter((f) => g.categories.includes(f.category)) }));
+  const shown = group === 'all' ? findings : (groups.find((g) => g.id === group)?.items ?? []);
   return (
     <section className="vd-section vd-browser" aria-label="All findings">
       <div className="vd-chips" role="group" aria-label="Filter findings">
         <button type="button" className="vd-chip" aria-pressed={group === 'all'} onClick={() => setGroup('all')}>
-          All <span className="vd-chip-n">{all.length}</span>
+          All <span className="vd-chip-n">{findings.length}</span>
         </button>
         {groups.map((g) => (
           <button key={g.id} type="button" className="vd-chip" aria-pressed={group === g.id} onClick={() => setGroup(g.id)} data-group={g.id}>
@@ -116,8 +127,18 @@ export function FindingsBrowser({ report, current }: { report: VerdictReport; cu
           ))}
         </ul>
       ) : (
-        <p className="empty-note">No findings in this group.</p>
+        <p className="empty-note">{group === 'all' ? 'No findings.' : 'No findings in this group.'}</p>
       )}
+      {group === 'all' && notes.length ? (
+        <>
+          <h3 className="vd-subhead">Coverage notes (not findings)</h3>
+          <ul className="vd-findings">
+            {notes.map((f) => (
+              <Card key={f.key} f={f} />
+            ))}
+          </ul>
+        </>
+      ) : null}
       {!current ? <p className="vd-foot">These findings belong to a historical report and are not current.</p> : null}
     </section>
   );

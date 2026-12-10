@@ -7,6 +7,8 @@ import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
 import { StatusRegion } from '../../ui/StatusRegion';
 import { buildSummary } from './summary';
+import { Check, Copy } from 'lucide-react';
+import { CopyButton, CopyButtonIcon } from '@animate-ui/react/primitives/buttons/copy';
 
 export type CopyMode = 'summary' | 'replay';
 
@@ -98,6 +100,8 @@ export function CopyDialog({ mode, view, onClose, returnFocus, clipboard }: Copy
   const [opened, setOpened] = useState<Opened | null>(null);
   const [options, setOptions] = useState<Options>(NO_OPTIONS);
   const [status, setStatus] = useState('');
+  /** The text last written to the clipboard in this open: the Copy button shows a check while it is on screen. */
+  const [written, setWritten] = useState<string | null>(null);
   /** The open (its `seq`) whose clipboard write is pending; null when none (Codex M12). */
   const [pending, setPending] = useState<number | null>(null);
   /** What is on screen now, for writes that settle later: the open and the exact preview text. */
@@ -112,11 +116,13 @@ export function CopyDialog({ mode, view, onClose, returnFocus, clipboard }: Copy
     setOpened({ mode, report: view.report, stateKey: keyOf(currencyOf(view.report, view)), seq: ++openSeq });
     setOptions(NO_OPTIONS);
     setStatus('');
+    setWritten(null);
     setPending(null);
   } else if (!mode && opened) {
     setOpened(null);
     setOptions(NO_OPTIONS);
     setStatus('');
+    setWritten(null);
     setPending(null);
   }
 
@@ -156,6 +162,7 @@ export function CopyDialog({ mode, view, onClose, returnFocus, clipboard }: Copy
     try {
       await writer.writeText(value);
       if (live.current.seq !== seq) return; // closed meanwhile: this open's state is gone
+      setWritten(value);
       const lines = value.split('\n').length - 1;
       setStatus(live.current.text === value
         ? `${noun} copied to the clipboard: ${lines} lines, exactly as shown.`
@@ -254,10 +261,13 @@ export function CopyDialog({ mode, view, onClose, returnFocus, clipboard }: Copy
 
           <StatusRegion message={status} />
           <div className="dialog-actions">
+            {/* Animate UI's copy button, for its icon: the write stays here, so `content` is empty and the
+                check mark follows what this dialog actually wrote. */}
             {text !== null ? (
-              <Button variant="primary" onClick={() => void copy()} aria-disabled={busy}>
+              <CopyButton className="btn" data-variant="primary" content="" copied={written === text} onClick={() => void copy()} aria-disabled={busy}>
+                <CopyButtonIcon className="copy-icon" icon={<Copy size={14} aria-hidden="true" />} copiedIcon={<Check size={14} aria-hidden="true" />} />
                 {busy ? 'Copying…' : opened.mode === 'summary' ? 'Copy summary' : 'Copy diagnostic SQL'}
-              </Button>
+              </CopyButton>
             ) : null}
             <Button onClick={onClose}>Close</Button>
           </div>

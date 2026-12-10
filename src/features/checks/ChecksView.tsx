@@ -120,10 +120,12 @@ export interface ChecksViewProps {
   readonly engineReady: boolean;
   /** Checks the statement at the cursor (or the selection). */
   onCheck(): void;
+  /** Set when the current Verdict measured no join for the checked SQL (P-141). */
+  readonly unsupportedVerdict?: { readonly sql: string; readonly headline: string; onOpen(): void } | null;
 }
 
 /** The Checks tab (P-140): what whole-query checks measured, step by step. */
-export function ChecksView({ store, editorSql, engineReady, onCheck }: ChecksViewProps) {
+export function ChecksView({ store, editorSql, engineReady, onCheck, unsupportedVerdict }: ChecksViewProps) {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const { run } = state;
   const running = run.status === 'running';
@@ -137,6 +139,12 @@ export function ChecksView({ store, editorSql, engineReady, onCheck }: ChecksVie
           <Button className="btn-small" variant={run.status === 'idle' ? 'primary' : 'secondary'} onClick={onCheck} disabled={!engineReady}>{run.status === 'idle' ? 'Check query' : 'Check again'}</Button>
         )}
       </header>
+      {run.status === 'done' && unsupportedVerdict && unsupportedVerdict.sql === run.report.sqlText && !historicalReason(run.report, state.engine, editorSql) ? (
+        <p className="ck-verdict-note">
+          <span><strong>Verdict measured no join.</strong> {unsupportedVerdict.headline}</span>
+          <button type="button" className="ck-link" onClick={unsupportedVerdict.onOpen}>Open Verdict</button>
+        </p>
+      ) : null}
       {run.status === 'idle' ? (
         <p className="muted">Counts the rows at every join, filter and total of your query, and flags patterns that often give quietly wrong answers. It also runs each time you Analyze.</p>
       ) : run.status === 'running' ? (

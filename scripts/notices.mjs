@@ -35,6 +35,29 @@ export const NOTICES_FILE = 'THIRD_PARTY_NOTICES.md';
 export const ALLOWED_LICENCES = ['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', '0BSD'];
 
 /**
+ * Packages whose licence is not on the allowlist but was reviewed and accepted, each pinned to the
+ * exact licence text read (P-142). A changed text fails the check and needs a new review.
+ * @type {Record<string, { declared: string, licence: string, file: string, sha256: string }>}
+ */
+export const REVIEWED_LICENCES = {
+  // Not an OSI licence: use inside an application is allowed; selling or redistributing the
+  // components themselves is not. QueryVerdict's own code stays MIT.
+  '@animate-ui/react': { declared: 'SEE LICENSE IN LICENSE.md', licence: 'MIT with Commons Clause', file: 'LICENSE.md', sha256: 'bb145c4b692008a88e8e565953d1ca258f2f9ea25190afaa86877a9e9de1c040' },
+};
+
+/**
+ * @param {string} dir installed package
+ * @param {string} name
+ * @param {string} declared
+ */
+function reviewed(dir, name, declared) {
+  const r = REVIEWED_LICENCES[name];
+  if (!r || r.declared !== declared) return false;
+  const file = join(dir, r.file);
+  return existsSync(file) && createHash('sha256').update(readFileSync(file)).digest('hex') === r.sha256;
+}
+
+/**
  * @param {string} p
  * @returns {any}
  */
@@ -79,7 +102,7 @@ export function inventory(rootDir) {
     const id = `${location} (${name}@${pkg.version})`;
     if (meta.version && meta.version !== pkg.version) errors.push(`${id}: installed version differs from the lockfile (${meta.version})`);
     if (!licence) errors.push(`${id}: no declared licence`);
-    else if (!ALLOWED_LICENCES.includes(licence)) errors.push(`${id}: licence ${licence} is not allowlisted`);
+    else if (!ALLOWED_LICENCES.includes(licence) && !reviewed(dir, name, licence)) errors.push(`${id}: licence ${licence} is not allowlisted`);
     if (licence && meta.license && meta.license !== licence) errors.push(`${id}: licence ${licence} differs from the lockfile (${meta.license})`);
     if (files.length === 0) errors.push(`${id}: no licence file in the package`);
   }
@@ -110,7 +133,7 @@ export function applyExceptions(errors, exceptions) {
 /**
  * The committed upstream texts, each verified against its recorded SHA-256.
  * @param {string} dir
- * @returns {{ sources: { id: string, component: string, url: string, sha256: string, covers: string[], note?: string, text: string }[], errors: string[] }}
+ * @returns {{ sources: { id: string, component: string, url: string, sha256: string, covers: string[], note?: string, section?: string, text: string }[], errors: string[] }}
  */
 export function upstreamTexts(dir = UPSTREAM_DIR) {
   /** @type {string[]} */
@@ -155,21 +178,25 @@ export function noticesText(rootDir, packages, sources) {
     '',
     '- **Database engine:** DuckDB-WASM, which links DuckDB and its bundled components, Apache Arrow C++ and RapidJSON; and the DuckDB `parquet` and `json` extensions, served from this site. Their texts come from the upstream repositories at pinned versions (`licenses/upstream/sources.json`), because the npm package ships none.',
     '- **JavaScript packages** bundled into the application, with the licence files they ship.',
+    '- **Animate UI** (`@animate-ui/react`) is under the MIT licence with a Commons Clause condition: it may be used as part of an application such as this one, but its components may not be sold or redistributed on their own. The MIT licence of QueryVerdict covers QueryVerdict\'s own code, not those components.',
     '',
     'Apache-2.0 components (Apache Arrow, Apache Parquet format definitions, Apache Thrift, FastPFor, t-digest): this product includes software developed at The Apache Software Foundation (https://www.apache.org/). Mbed TLS is dual-licensed; QueryVerdict uses it under Apache-2.0. Test-only components of DuckDB (`third_party/catch`, `third_party/imdb`) are not part of any shipped binary and are not listed.',
     '',
     '## Database engine',
     '',
   ];
-  for (const s of sources) {
+  for (const s of sources.filter((x) => x.section !== 'packages')) {
     out.push(`### ${s.component}`, '', `Source: ${s.url}${s.note ? `  \n${s.note}` : ''}`, '', fence(s.text));
   }
   out.push('## JavaScript packages', '');
   for (const p of packages) {
-    out.push(`### ${p.name} ${p.version} (${p.licence ?? 'licence not declared'})`, '');
+    out.push(`### ${p.name} ${p.version} (${REVIEWED_LICENCES[p.name]?.licence ?? p.licence ?? 'licence not declared'})`, '');
     if (!p.files.length) {
-      const up = sources.filter((s) => s.covers.includes(`npm:${p.name}`)).map((s) => s.component);
-      out.push(up.length ? `The package ships no licence file; see the engine section above: ${up.join('; ')}.` : 'The package ships no licence file.', '');
+      const up = sources.filter((s) => s.covers.includes(`npm:${p.name}`));
+      const engine = up.filter((s) => s.section !== 'packages').map((s) => s.component);
+      out.push(engine.length ? `The package ships no licence file; see the engine section above: ${engine.join('; ')}.` : 'The package ships no licence file.', '');
+      // An upstream text for a package outside the engine is printed with the package.
+      for (const s of up.filter((x) => x.section === 'packages')) out.push(`Source: ${s.url}`, '', s.note ?? '', '', fence(s.text));
       continue;
     }
     for (const f of p.files) out.push(fence(readFileSync(join(root, p.location, f), 'utf8')));

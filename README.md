@@ -41,7 +41,7 @@ npm run build && npm run preview
 
 Open <http://127.0.0.1:4173/queryverdict/>, then try one of these:
 
-- **Try the demo:** two small tables and a join whose row count looks right and is not.
+- **Try the demo:** two small tables and a join whose row count looks right and is not. It is run and analyzed for you: 8 rows in, 8 rows out, 2 duplicated, 2 dropped.
 - **Practice traps:** eleven common mistakes, each as a broken query beside its fix.
 - **+ Import:** your own CSV, TSV, JSON, NDJSON or Parquet files, or pasted rows.
 
@@ -51,7 +51,7 @@ The first build downloads two DuckDB extensions (`parquet`, `json`) and checks t
 
 ## What it finds
 
-QueryVerdict has two analyses. Both start from **Analyze**.
+QueryVerdict has two analyses. Both start from **Analyze**. When Verdict does not support a query but the checks can measure it, the Checks tab opens and says that no join was measured.
 
 | | **Verdict** | **Query checks** |
 |---|---|---|
@@ -100,10 +100,10 @@ Trace a result row back to its source rows and see which ones are repeated. Wher
 - **Editor:** DuckDB SQL (DuckDB 1.5.4 compiled to WebAssembly) in worksheets, with suggestions, Format SQL, a command palette (Ctrl/Cmd K) and query history.
 - **Folders:** keep each project's tables apart, like schemas in Snowflake. Queries can read only the active folder. Folders can be renamed and tables moved; anything a copy would lose is refused.
 - **Results:** sortable grid with column statistics and highlighted stray spaces, bar and line charts, CSV, TSV and JSON export, copy as TSV or Markdown, cancellation and recovery after an engine restart.
-- **Data:** import files or pasted text, see why each column got its type, find likely relationships between tables and write the join.
+- **Data:** import files or pasted text, see why each column got its type, find likely relationships between tables, see them as a map and write the join.
 - **Profiler and rules:** NULLs, distinct values, ranges, common values, histograms and data-quality flags; rules such as unique or not null, checked against the data.
 - **CaseLink:** share a query with chosen tables, or a Verdict investigation, as a link or a `.qvcase` file. You review the exact contents first. The recipient opens it in an isolated folder, runs nothing until asked, and can reproduce the finding.
-- **Comfort:** light and dark themes, accent colours, density and font settings, full keyboard use and narrow-screen layouts.
+- **Comfort:** light and dark themes, accent colours, density and font settings, animations you can turn off, full keyboard use and narrow-screen layouts.
 
 ## Your data stays yours
 
@@ -203,3 +203,7 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Correc
 [MIT](LICENSE) © 2026 Yuvakunaal.
 
 QueryVerdict redistributes third-party software, each part under its own licence: the DuckDB engine and its bundled components, Apache Arrow, RapidJSON and the JavaScript packages in the bundle. Their texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which ships with the site. The engine's texts come from the upstream repositories at pinned versions ([sources](licenses/upstream/sources.json)).
+
+The interface animations come from [Animate UI](https://github.com/imskyleen/animate-ui), which is licensed *MIT with Commons Clause*: it may be used as part of an application, but its components may not be sold or redistributed on their own. That condition applies to those components, not to QueryVerdict's own code.
+
+Diagrams are drawn with [React Flow](https://reactflow.dev/) (MIT).
