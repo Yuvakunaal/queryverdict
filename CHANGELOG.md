@@ -29,6 +29,7 @@ All notable changes to QueryVerdict are recorded here. The format follows [Keep 
 ### Fixed
 
 - Editor suggestions no longer open after you have left the editor, for example by pressing a toolbar button just after typing.
+- On narrow screens, the workspace header and the example-row filters now wrap instead of making the page scroll sideways, which happened with wider system fonts.
 
 ### Query checks
 

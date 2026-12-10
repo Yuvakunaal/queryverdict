@@ -810,6 +810,13 @@
   .status-facts {
     display: none;
   }
+  /* Font widths differ by system: the engine pill and the data badge wrap below the name
+     instead of widening the page. */
+  .st-header .header-brand {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-block: 6px;
+  }
 }
 @media (forced-colors: active) {
   .st-act[data-active]::before,

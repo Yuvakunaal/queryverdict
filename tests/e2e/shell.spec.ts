@@ -19,9 +19,11 @@ test.describe('application shell', () => {
 
   test('skip link is the first tab stop and moves focus to the SQL editor (UI_SPECIFICATION §4)', async ({ page, browserName }) => {
     await page.goto(WORKSPACE);
+    const skip = page.getByRole('link', { name: 'Skip to SQL editor' });
+    // The load event does not promise that the app has drawn: a Tab pressed before that goes nowhere.
+    await expect(skip).toBeAttached();
     // Safari/WebKit skip links on Tab by default; Option+Tab reaches them (platform behaviour).
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
-    const skip = page.getByRole('link', { name: 'Skip to SQL editor' });
     await expect(skip).toBeFocused();
     await expect(skip).toBeInViewport();
     await page.keyboard.press('Enter');

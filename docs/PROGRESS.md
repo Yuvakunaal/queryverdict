@@ -867,6 +867,14 @@ Maintainer instructions: act on an external review of the workspace, then use An
 
 **Verification (local, 2026-12-10):** typecheck, ESLint on `src harness scripts tests` with the boundary check, `check:repo`, `git diff --check`; Vitest **1008/1008**; Python oracle 10/10; demo data check; production and harness builds; `npm audit --omit=dev` 0 vulnerabilities. Full Playwright run in three browsers: 1134 passed, 0 failed, 12 skipped (41.4 min). Playwright's Firefox crashes its page when a script runs through a role locator on the row journey (a plain selector, clicks and keys work); stock Firefox not tested. Not verified: native Safari, screen readers, real 200 % zoom, Firefox axe (P-083), animation smoothness on low-end hardware. The Checks and Query Flow screenshots in the README were recaptured from this build.
 
+### 2026-12-11: CI failures on pull request #21 (Claude Code)
+
+The first CI run had 1130 passed, 4 failed, 12 skipped.
+
+- **Narrow-screen demo test, all three browsers:** a real layout defect. With wider system fonts (DejaVu on the Linux runner) the "Illustrative data" badge pushed the workspace header 13 px past a 390 px screen. The header's brand group now wraps. The witness-kind filter, which overflowed at 320 px with a wide font, wraps too. In a Linux Playwright container with DejaVu installed, the old styles failed by 13 px in all three browsers and the new styles passed.
+- **Skip-link test, Chromium:** not reproduced (50 local trials, including a 6× slower CPU; 180 repeats in the Linux container). The likely but unproven cause is a Tab pressed before the app had drawn. The test now waits for the link to exist first; its assertions are unchanged.
+- **Local verification:** a run of the 21 affected test files in the container was stopped after 243 of 753 tests (all passed) to save battery. The full suite is left to CI.
+
 ## Next steps
 
 1. Maintainer: confirm or reject the Commons Clause dependency (P-142).
