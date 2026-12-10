@@ -93,6 +93,8 @@ export async function preflight(c: Collector, node: Node): Promise<ReadonlySet<s
 
 interface ScopeResult {
   readonly rows: bigint | null;
+  /** The step whose rows are this block's output, when it was measured. */
+  readonly step: string | null;
 }
 
 const without = (node: Node, ...types: string[]): Node => {
@@ -107,19 +109,24 @@ const emptyMap = () => {
   return m;
 };
 
-export async function analyseScope(c: Collector, node: Node, ctes: readonly CteEntry[], scope: string, aggregates: ReadonlySet<string>, depth = 0): Promise<ScopeResult> {
+export async function analyseScope(c: Collector, node: Node, ctes: readonly CteEntry[], scope: string, aggregates: ReadonlySet<string>, depth = 0, outer: ReadonlyMap<string, string> = new Map()): Promise<ScopeResult> {
   const { probe } = c;
   if (depth > MAX_DEPTH) {
     c.skip(`${scope}: nested more than ${MAX_DEPTH} levels`);
-    return { rows: null };
+    return { rows: null, step: null };
   }
   const visible: CteEntry[] = [...ctes];
+  // Output step of each CTE visible here, by name.
+  const outputs = new Map(outer);
   for (const cte of cteEntries(node)) {
     const inner = asNode(asNode(cte.value.query)?.node);
     const name = `WITH ${cte.key}`;
+    let output: string | null = null;
     if (!inner || inner.type === 'RECURSIVE_CTE_NODE') c.skip(`inside the recursive ${name}`);
-    else await analyseScope(c, inner, visible, name, aggregates, depth + 1);
+    else output = (await analyseScope(c, inner, visible, name, aggregates, depth + 1, outputs)).step;
     visible.push(cte);
+    if (output) outputs.set(cte.key.toLowerCase(), output);
+    else outputs.delete(cte.key.toLowerCase());
   }
   const bare = clone(node);
   bare.cte_map = emptyMap();
@@ -128,39 +135,50 @@ export async function analyseScope(c: Collector, node: Node, ctes: readonly CteE
     const op = `${str(bare.setop_type).replace('_BY_NAME', ' BY NAME')}${bare.setop_all === true ? ' ALL' : ''}`;
     const parts = asArray(bare.children).length ? asArray(bare.children) : [bare.left, bare.right];
     const counts: (bigint | null)[] = [];
+    const feeding: (string | null)[] = [];
     for (const [i, part] of parts.entries()) {
       const p = asNode(part);
-      if (p) counts.push((await analyseScope(c, p, visible, `${scope}: part ${i + 1} of ${op}`, aggregates, depth + 1)).rows);
+      if (!p) continue;
+      const r = await analyseScope(c, p, visible, `${scope}: part ${i + 1} of ${op}`, aggregates, depth + 1, outputs);
+      counts.push(r.rows);
+      feeding.push(r.step);
     }
     const out = await c.attempt(`${op} in ${scope}`, () => probe.count(without(bare, ...LIMITS), visible));
+    let union: string | null = null;
     if (out !== null && counts.every((x) => x !== null)) {
       const total = (counts as bigint[]).reduce((a, b) => a + b, 0n);
       const step = c.step({ scope, kind: 'union', label: op, detail: `${(counts as bigint[]).map(num).join(' + ')} input rows`, rowsIn: total.toString(), rowsOut: out.toString(), samples: [] });
+      c.link(step, feeding);
+      union = step;
       c.covered('rows in and out of set operations');
       if (str(bare.setop_type) === 'UNION' && bare.setop_all !== true && out < total) c.find({ code: 'union-removed', category: 'observed', step, title: `UNION removed ${plural(total - out, 'duplicate row')}`, detail: 'UNION removes repeated rows. If both parts should be added together, use UNION ALL.' });
     }
-    return { rows: await limitStep(c, bare, visible, scope) };
+    return limitStep(c, bare, visible, scope, union);
   }
   if (bare.type !== 'SELECT_NODE') {
     c.skip(`${scope}: ${str(bare.type)} queries`);
-    return { rows: null };
+    return { rows: null, step: null };
   }
 
   const from = asNode(bare.from_table) as Node;
+  // The step that produces the rows of each item of this FROM tree.
+  const produced = new Map<Node, string>();
   for (const leaf of leaves(from)) {
     const inner = leaf.type === 'SUBQUERY' ? asNode(asNode(leaf.subquery)?.node) : null;
-    if (inner) await analyseScope(c, inner, visible, `Derived table ${leafAlias(leaf) || '(unnamed)'}`, aggregates, depth + 1);
+    if (!inner) continue;
+    const r = await analyseScope(c, inner, visible, `Derived table ${leafAlias(leaf) || '(unnamed)'}`, aggregates, depth + 1, outputs);
+    if (r.step) produced.set(leaf, r.step);
   }
   if (hasExpressionSubquery(bare)) c.skip(`rows inside subqueries used in expressions of ${scope}`);
 
   if (from.type === 'EMPTY') {
     await checkNullTraps(c, bare, visible, scope, null);
-    return { rows: await limitStep(c, bare, visible, scope) };
+    return limitStep(c, bare, visible, scope, null);
   }
 
   const sources = await c.attempt(`the tables read by ${scope}`, () => sourcesOf(probe, from, visible));
   // For example a LATERAL subquery, which cannot be read on its own: still count the result.
-  if (!sources) return { rows: await limitStep(c, bare, visible, scope) };
+  if (!sources) return limitStep(c, bare, visible, scope, null);
   // WHERE may name a select alias (DuckDB allows it); the probes spell the expression out.
   const declared = asNode(bare.where_clause);
   const where = declared ? resolveAliases(declared, bare, sources) : null;
@@ -174,6 +192,9 @@ export async function analyseScope(c: Collector, node: Node, ctes: readonly CteE
       const sample = await c.sample('rows', `First rows of ${s.alias}`, sql, rows);
       return c.step({ scope, kind: 'source', label: `${s.kind === 'cte' ? 'READ' : 'SCAN'} ${s.name || s.alias}${s.name && s.alias !== s.name ? ` ${s.alias}` : ''}`, detail: `${s.columns.length} columns`, rowsIn: null, rowsOut: rows.toString(), samples: sample ? [sample] : [] });
     });
+    if (!lastStep) continue;
+    produced.set(s.item, lastStep);
+    c.link(lastStep, s.kind === 'cte' ? [outputs.get(s.name.toLowerCase())] : []);
   }
 
   const outcomes = new Map<Node, JoinOutcome | null>();
@@ -184,16 +205,27 @@ export async function analyseScope(c: Collector, node: Node, ctes: readonly CteE
     outcomes.set(join, o);
     if (!o) {
       c.skip(`the rest of ${scope}, which depends on that join`);
-      return { rows: null };
+      return { rows: null, step: null };
     }
     lastStep = o.step;
+    if (o.step) {
+      produced.set(join, o.step);
+      c.link(o.step, [join.left, join.right].map((x) => produced.get(asNode(x) as Node)));
+    }
   }
   const multiplied: ReadonlySet<string> = outcomes.get(from)?.multiplied ?? new Set<string>();
 
+  /** The latest step that carries this block's rows. */
+  let chain: string | null = produced.get(from) ?? null;
+  const then = (step: string) => {
+    c.link(step, [chain]);
+    chain = step;
+  };
   let current = await c.attempt(`rows read by ${scope}`, async () => probe.count(await probe.selectFrom(from), visible));
   if (where) {
     const w = await checkWhere(c, from, where, sources, visible, scope);
     if (w) {
+      if (w.step) then(w.step);
       lastStep = w.step;
       current = w.rowsOut;
     } else current = null;
@@ -221,6 +253,7 @@ export async function analyseScope(c: Collector, node: Node, ctes: readonly CteE
           })) ?? '')
         : 'all rows into one';
       lastStep = c.step({ scope, kind: 'group', label, detail, rowsIn: current.toString(), rowsOut: out.toString(), samples: sample ? [sample] : [] });
+      then(lastStep);
       c.covered('rows in and groups out of every grouping');
       await checkGroups(c, from, where, groups, visible, lastStep);
       await checkInflation(c, bare, from, where, groups, sources, visible, aggregates, multiplied, lastStep);
@@ -234,6 +267,7 @@ export async function analyseScope(c: Collector, node: Node, ctes: readonly CteE
       if (kept !== null && current !== null) {
         const sample = await c.sample('kept', 'Groups kept', () => probe.sql(withHaving, visible), kept);
         lastStep = c.step({ scope, kind: 'having', label: 'HAVING', detail: (await c.attempt('HAVING', () => probe.text(asNode(bare.having) as Node))) ?? '', rowsIn: current.toString(), rowsOut: kept.toString(), samples: sample ? [sample] : [] });
+        then(lastStep);
         current = kept;
       }
     }
@@ -242,6 +276,7 @@ export async function analyseScope(c: Collector, node: Node, ctes: readonly CteE
     const kept = await c.attempt(`QUALIFY in ${scope}`, () => probe.count(plain, visible));
     if (kept !== null && current !== null) {
       lastStep = c.step({ scope, kind: 'qualify', label: 'QUALIFY', detail: (await c.attempt('QUALIFY', () => probe.text(asNode(bare.qualify) as Node))) ?? '', rowsIn: current.toString(), rowsOut: kept.toString(), samples: [] });
+      then(lastStep);
       current = kept;
     }
   }
@@ -251,6 +286,7 @@ export async function analyseScope(c: Collector, node: Node, ctes: readonly CteE
     const after = await c.attempt(`rows after DISTINCT in ${scope}`, () => probe.count(without(bare, 'ORDER_MODIFIER', ...LIMITS), visible));
     if (before !== null && after !== null) {
       lastStep = c.step({ scope, kind: 'distinct', label: asArray(distinct.distinct_on_targets).length ? 'DISTINCT ON' : 'DISTINCT', detail: '', rowsIn: before.toString(), rowsOut: after.toString(), samples: [] });
+      then(lastStep);
       c.covered('rows DISTINCT removed');
       if (after < before) {
         // Blame the join only on evidence: rows DISTINCT removes that are copies of one source row.
@@ -259,7 +295,7 @@ export async function analyseScope(c: Collector, node: Node, ctes: readonly CteE
       }
     }
   }
-  return { rows: await limitStep(c, bare, visible, scope) };
+  return limitStep(c, bare, visible, scope, chain);
 }
 
 /** Replaces references to select aliases (that name no source column) with their expression. */
@@ -336,26 +372,28 @@ async function removesCopies(c: Collector, node: Node, sources: readonly Source[
   return false;
 }
 
-/** The LIMIT step, when there is one; returns the block's final row count. */
-async function limitStep(c: Collector, node: Node, ctes: readonly CteEntry[], scope: string): Promise<bigint | null> {
+/** The LIMIT step, when there is one; returns the block's final row count and output step. */
+async function limitStep(c: Collector, node: Node, ctes: readonly CteEntry[], scope: string, chain: string | null): Promise<ScopeResult> {
   const { probe } = c;
   const limit = LIMITS.map((t) => modifier(node, t)).find((x) => !!x);
   const after = await c.attempt(`the rows ${scope} returns`, () => probe.count(node, ctes));
-  if (!limit) return after;
+  if (!limit) return { rows: after, step: chain };
   const before = await c.attempt(`rows before LIMIT in ${scope}`, () => probe.count(without(node, ...LIMITS), ctes));
-  if (before === null || after === null) return after;
+  if (before === null || after === null) return { rows: after, step: null };
   const ordered = !!modifier(node, 'ORDER_MODIFIER');
   const step = c.step({ scope, kind: 'limit', label: asNode(limit.offset) ? 'LIMIT / OFFSET' : 'LIMIT', detail: ordered ? 'after ORDER BY' : 'without ORDER BY', rowsIn: before.toString(), rowsOut: after.toString(), samples: [] });
+  c.link(step, [chain]);
   c.covered('LIMIT without ORDER BY');
   if (!ordered && after < before) c.find({ code: 'limit-without-order', category: 'suspicious', step, title: 'LIMIT without ORDER BY returns arbitrary rows', detail: `The ${plural(after, 'row')} kept are not “the first” or “the top” of anything: nothing defines which of the ${num(before)} rows come out, and another run or engine may choose others.`, suggestion: 'Add ORDER BY with a tie-breaker.' });
-  return after;
+  return { rows: after, step };
 }
 
 /** The whole query's result step, duplicate column names and where an empty result emptied. */
-export async function finish(c: Collector, sql: () => Promise<string>, rows: bigint | null): Promise<void> {
+export async function finish(c: Collector, sql: () => Promise<string>, rows: bigint | null, from: string | null = null): Promise<void> {
   if (rows === null) return;
   const sample = await c.sample('result', 'Result', sql, rows);
   const step = c.step({ scope: 'Result', kind: 'result', label: 'RESULT', detail: 'what the query returns', rowsIn: null, rowsOut: rows.toString(), samples: sample ? [sample] : [] });
+  c.link(step, [from]);
   await c.attempt('duplicate column names', async () => {
     const cols = await c.probe.describe(await sql());
     const count = new Map<string, number>();

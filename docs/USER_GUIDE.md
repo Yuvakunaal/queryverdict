@@ -32,7 +32,7 @@ This guide covers everything the application does: version 1.1.0 and the additio
 
 ## The first five minutes
 
-1. Open the site and choose **Try the demo**. Two small tables load, `orders` (8 rows) and `customers` (9 rows), along with this query:
+1. Open the site and choose **Try the demo**. Two small tables load, `orders` (8 rows) and `customers` (9 rows), and this query opens in a worksheet of its own. Your other worksheets are not changed.
 
    ```sql
    SELECT o.order_id, o.customer_id, c.region
@@ -41,12 +41,14 @@ This guide covers everything the application does: version 1.1.0 and the additio
      ON o.customer_id = c.customer_id
    ```
 
-2. Choose **Run SQL**. You get 8 rows from 8 orders, which looks fine.
-3. Choose **Analyze**. The Verdict says the expectation was violated:
+2. The example is run and analyzed for you. Above the Verdict are the four numbers: 8 orders in, 8 rows out, 2 orders duplicated, 2 orders dropped.
+3. The Verdict says the expectation was violated:
    - Two orders appear twice, because customers 102 and 105 each have two rows in `customers`.
    - Two orders are missing: customer 107 has no customer row, and one order has no customer at all (a NULL key).
    - The count matched only because two extra copies happened to replace two lost rows.
-4. Open the **Witnesses** tab to see the exact keys behind each number.
+4. Open the **Witnesses** tab to see the exact keys behind each number, **Results** to see the 8 rows, and **Query Checks** for the row counts at each step of the query.
+
+**Load demo** inside the workspace is different: it puts the query in the editor and runs nothing, so you choose **Run SQL** and **Analyze** yourself.
 
 That is the whole idea: Run SQL tells you the query ran, and Analyze tells you what the join did.
 
@@ -55,6 +57,8 @@ To go further, open **Practice traps** (in an empty workspace, or from the comma
 ## Where your data goes
 
 Nowhere. The database engine is DuckDB compiled to WebAssembly, and it runs inside your browser tab. Files you import are read locally and never uploaded. There is no account, server-side database or analytics.
+
+The engine is a large download (about 9 MB compressed), so it is fetched the first time you open the workspace, try the demo or open a shared case, not with the home page or the documentation. Until it is ready the header says **Starting DuckDB**, and anything you run waits for it.
 
 Before the engine accepts any SQL, it is locked down:
 - network access is off;
@@ -77,7 +81,7 @@ A few things are kept in your browser so a reload doesn't lose your work. Every 
 | **Inspector** (right) | The latest query, the Verdict headline, rules and resources, or the details of whatever you selected |
 | **Status bar** | Engine state, the last announcement, dataset count, last query time and the result limit |
 
-Panels can be resized: drag a divider, or focus it and use the arrow keys. Double-click a divider, or use **Settings → Layout**, to reset. On narrow screens the workspace shows one view at a time, with tabs to switch.
+Panels can be resized: drag a divider, or focus it and use the arrow keys. Double-click a divider, or use **Settings → Layout**, to reset. In windows narrower than 1440 pixels the inspector starts closed (open it from the status bar, or with Ctrl/Cmd Alt I), and the first Analyze gives the output more height unless you have resized the split yourself. Both are choices in [Settings](#settings). On narrow screens the workspace shows one view at a time, with tabs to switch.
 
 ## Folders
 
@@ -127,7 +131,7 @@ Each file becomes a table in the active folder, named after the file. The dialog
 
 **Column types.** Under an imported table's schema, **Explain column types** says why each column has its type, from exact counts over every value: leading zeros kept as text, decimals kept exact, decimal commas, whole numbers beyond 64 bits, spaces and empty strings.
 
-**Likely relationships.** With two or more tables in the folder, **Find likely relationships** measures which identifier columns link which tables: how many values match on each side, whether either side is unique (one-to-one, many-to-one or many-to-many), and differing types. **Write join** opens a join of the two in a new worksheet. These are suggestions, not declared keys.
+**Likely relationships.** With two or more tables in the folder, **Find likely relationships** draws a map of the linked tables above a list, and measures which identifier columns link which tables: how many values match on each side, whether either side is unique (one-to-one, many-to-one or many-to-many), and differing types. **Write join** opens a join of the two in a new worksheet. These are suggestions, not declared keys.
 
 Select a table in the Explorer to open it in the **Dataset** view:
 
@@ -247,10 +251,10 @@ Each outcome is **held**, **violated** (with the evidence) or **unchecked** (wit
 
 ## Query checks
 
-Verdict proves one join exactly. **Query checks** look at the whole query: CTEs, subqueries in FROM, every join, WHERE, grouping, HAVING, QUALIFY, DISTINCT, set operations and LIMIT. They run by themselves after an Analyze whose Verdict finished (not after one that was cancelled, hit a limit or failed), or when you choose **Check query** in the **Checks** tab. If you run or analyze something else while they are still working, they stop so that your action does not wait. They count rows with DuckDB at each step.
+Verdict proves one join exactly. **Query checks** look at the whole query: CTEs, subqueries in FROM, every join, WHERE, grouping, HAVING, QUALIFY, DISTINCT, set operations and LIMIT. They run by themselves after an Analyze whose Verdict finished (not after one that was cancelled, hit a limit or failed), or when you choose **Check query** in the **Checks** tab. When Verdict does not support a query but the checks can measure it, the **Checks** tab opens by itself and says that Verdict measured no join. It stays where it is if you have already chosen a tab, edited the SQL or started using the Verdict. If you run or analyze something else while they are still working, they stop so that your action does not wait. They count rows with DuckDB at each step.
 
 - **Findings** are **suspicious patterns** (often a mistake) or **observations**, never confirmed errors. Examples: totals that count a row twice (with the exact once-per-row figure), a WHERE clause that removes the rows a LEFT JOIN kept, `NOT IN` meeting a NULL, `= NULL`, keys that would match after trimming spaces or ignoring case, groups spelled several ways, repeated identifiers in a lookup table, many-to-many joins, text joined to numbers, `TRY_CAST` values that became NULL, `LIMIT` without `ORDER BY`, DISTINCT hiding copies, AVG skipping NULLs, and where an empty result lost its last rows.
-- **Row journey** shows how many rows each step produced. **Row flow** opens each step with samples of the rows kept, rejected, unknown or unmatched.
+- **Row journey** draws your query as a diagram: each step with the rows it produced, connected as the query reads them, so CTEs, derived tables, both sides of a join and the parts of a UNION show as branches. Drag to pan; use the zoom buttons, or Ctrl/⌘ with the wheel. Choose a step to open it in the row flow. **Row flow** opens each step with samples of the rows kept, rejected, unknown or unmatched.
 - **Coverage** lists what was checked and what was not. A report with no findings is not proof the result is right. For example, a join with a condition besides its key equalities is not judged for many-to-many, lookup or near-miss keys; casts inside CASE, COALESCE, aggregates or windows are not counted; and floating-point totals are compared with a tolerance of one part in 10¹² (integers and decimals exactly).
 - Queries that cannot be repeated faithfully (random samples, volatile functions, views, file table functions) are not checked, and say so. The checks run under Analyze's time and size limits and can be cancelled.
 
@@ -263,7 +267,7 @@ Verdict proves one join exactly. **Query checks** look at the whole query: CTEs,
 - the join, with its type, condition and relationship;
 - the output.
 
-The edges carry the matched and dropped counts. Select a node to see its details in the inspector.
+The edges carry the matched and dropped counts. Select a node to see its details in the inspector. You can drag the cards to rearrange them; **Reset** puts them back.
 
 The graph appears only for a complete, validated report, so every number on it is a measured one. It is a logical picture of the join, not DuckDB's execution plan. Drag or use the arrow keys to pan, use plus and minus to zoom, **Fit** to see all of it, and **Reset** for 100%.
 
@@ -387,6 +391,7 @@ A `.qvcase` file can be up to 25 MiB, and up to 64 MiB once unpacked.
 |---|---|---|
 | Appearance | Accent colour (cobalt, teal, plum, rust or graphite) | Cobalt |
 | Appearance | Striped result rows | Off |
+| Appearance | Animations: follow the system's reduced-motion preference, or off | Follow system |
 | Editor | Font size (12 to 20 px) | 14 px |
 | Editor | Show line numbers | On |
 | Editor | Wrap long lines by default | Off |
@@ -400,7 +405,9 @@ A `.qvcase` file can be up to 25 MiB, and up to 64 MiB once unpacked.
 | Exports | Include a header row in CSV and TSV | On |
 | Behaviour | Ask before closing a worksheet with unsaved changes | On |
 | Behaviour | Start on the home page or the workspace (a link to a page always opens that page) | Home page |
-| Behaviour | Show the sidebar and the inspector | On |
+| Behaviour | Show the sidebar | On |
+| Behaviour | Inspector: automatic, shown or hidden. Automatic opens it in windows 1440 pixels wide or more | Automatic |
+| Behaviour | Taller results after Analyze, unless you have resized the split | On |
 
 Settings also has the theme, the layout presets, and what is kept in this browser (see [Keeping your work](#keeping-your-work)).
 
@@ -459,7 +466,7 @@ These are the limits in version 1.1.0. They will be confirmed by measurement bef
 
 ## Troubleshooting
 
-**Analyze says "Verdict unavailable for this query".** The query uses something outside the [supported shape](#analyze-checking-a-join). The answer names what stopped it. Often the fix is to analyse the join on its own first, without `WHERE` or `GROUP BY`.
+**Analyze says "No join measured".** The query uses something outside the [supported shape](#analyze-checking-a-join). The answer names what stopped it. Often the fix is to analyse the join on its own first, without `WHERE` or `GROUP BY`.
 
 **Checks says the query was not checked.** Query checks only measure a query they can repeat faithfully. A random sample, a volatile function, a view or a file table function stops them, and the message names it. Query the tables directly to have it checked.
 

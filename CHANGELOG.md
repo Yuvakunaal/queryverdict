@@ -4,6 +4,33 @@ All notable changes to QueryVerdict are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Getting to the evidence
+
+- **Analyze opens Query checks** when Verdict does not support the query and the checks measured it. The Checks tab says that Verdict measured no join. A chosen tab, an edit or any use of the Verdict leaves the view where it is.
+- The Verdict's summary says **No join measured** for an unsupported query. Notes about what was not analysed are listed as coverage notes and no longer counted as findings.
+- **Try the demo** on the home page opens the example in its own worksheet, runs and analyzes it, and shows rows in, rows out, duplicated and dropped, with what Join Verdict and Query Checks are each for. Your worksheets are not changed. **Load demo** in the workspace is unchanged.
+- The **inspector** starts closed in windows narrower than 1440 pixels, and the first Analyze gives the output more height. Both can be changed in Settings; a split or choice of your own is kept.
+- The **engine is no longer downloaded with the home page** or the documentation. It starts when the workspace, the demo or a shared case is opened. The first query after that waits for the download.
+
+### Motion
+
+- The home page animates what it explains: the headline question is highlighted, the demo's counts tally up, sections appear as you reach them, and a line shows how far you have scrolled.
+- A theme wipe, a sliding underline on tabs, a check mark after copying and a shimmer while the engine starts.
+- **Settings → Appearance → Animations → Off** draws everything still, as does your system's reduced-motion preference.
+- Built with [Animate UI](https://github.com/imskyleen/animate-ui) (MIT with Commons Clause) and [Motion](https://motion.dev) (MIT); both are listed in the third-party notices.
+
+### Diagrams
+
+- The **row journey** in Checks is now a diagram of your query: CTEs, derived tables, both sides of each join and the parts of a UNION appear as the branches they are, with the rows at every step. Choose a step to open it in the row flow.
+- **Query Flow** can be rearranged by dragging its cards, with smoother panning and zooming. Its keyboard controls and text version are unchanged.
+- **Likely relationships** shows a map of the tables and how their columns link, above the list.
+- Built with [React Flow](https://reactflow.dev/) (MIT), downloaded only when a diagram is first shown.
+
+### Fixed
+
+- Editor suggestions no longer open after you have left the editor, for example by pressing a toolbar button just after typing.
+- On narrow screens, the workspace header and the example-row filters now wrap instead of making the page scroll sideways, which happened with wider system fonts.
+
 ### Query checks
 
 - A new **Checks** tab, run after every Analyze: whole-query measurements across CTEs, derived tables, joins, WHERE, grouping, HAVING, QUALIFY, DISTINCT, set operations and LIMIT, counted by DuckDB. Findings are suspicious patterns or observations, with evidence and a suggestion; coverage lists what was and was not checked. The single-join Verdict is unchanged.

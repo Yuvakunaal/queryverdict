@@ -63,29 +63,25 @@
   font-size: var(--text-meta);
   font-weight: 600;
 }
-.ck-journey ol {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0 0 var(--space-2);
-  overflow-x: auto;
-  list-style: none;
+.ck-graph {
+  position: relative;
+  overflow: hidden;
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--canvas);
 }
-.ck-journey li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  flex: none;
-}
-.ck-arrow {
-  color: var(--text-muted);
+.ck-graph > .react-flow {
+  position: absolute;
+  inset: 0;
 }
 .ck-node {
   display: grid;
+  /* Rows keep their text's height: the ellipsised label must not be squeezed. */
+  grid-auto-rows: max-content;
+  align-content: center;
+  line-height: 1.25;
   gap: 2px;
-  min-width: 6.5rem;
-  max-width: 11rem;
+  min-width: 0;
   padding: var(--space-2) var(--space-3);
   border: var(--rule) solid var(--control-border);
   border-radius: var(--radius-control);
@@ -365,6 +361,19 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
   margin: var(--space-3) var(--space-4) 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-size: var(--text-label);
+}
+/* Query checks opened because Verdict measured no join (P-141): says so, above the numbers. */
+.ck-verdict-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
   padding: var(--space-2) var(--space-3);
   border: var(--rule) solid var(--border);
   border-radius: var(--radius-control);

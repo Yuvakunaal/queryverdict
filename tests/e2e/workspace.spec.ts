@@ -117,6 +117,15 @@ test.describe('SQL workspace (harness app view)', () => {
     expect(before.x).toBeLessThan(end.x); // then before the upper row's last character: never stuck
   });
 
+  test('suggestions still being prepared when the editor loses focus do not open afterwards', async ({ page }) => {
+    await ready(page);
+    await type(page, 'SELECT 1 FROM t');
+    await page.getByRole('button', { name: 'Wrap lines' }).click(); // before the list has appeared
+    await expect(editor(page)).not.toBeFocused();
+    await page.waitForTimeout(1000); // well past the delay in which the list would open
+    await expect(page.locator('.cm-tooltip-autocomplete')).toHaveCount(0);
+  });
+
   test('Run SQL (Mod+Enter) and Analyze (Mod+Shift+Enter): distinct and scoped to the editor; Run executes (M06), Analyze reports in Verdict (M09)', async ({ page }) => {
     await ready(page);
     await type(page, 'SELECT 42');

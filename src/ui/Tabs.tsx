@@ -1,4 +1,5 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
 
 export interface TabSpec<T extends string> {
   readonly id: T;
@@ -33,25 +34,29 @@ export function TabList<T extends string>({ label, tabs, selected, onSelect, idB
   };
   return (
     <div role="tablist" aria-label={label} className={className ? `tab-list ${className}` : 'tab-list'}>
-      {tabs.map((t, i) => (
-        <button
-          key={t.id}
-          ref={(el) => {
-            refs.current[i] = el;
-          }}
-          type="button"
-          role="tab"
-          id={`${idBase}-tab-${t.id}`}
-          aria-selected={t.id === selected}
-          aria-controls={t.controls}
-          tabIndex={t.id === selected ? 0 : -1}
-          className="tab"
-          onClick={() => onSelect(t.id)}
-          onKeyDown={(e) => onKey(e, i)}
-        >
-          {t.label}
-        </button>
-      ))}
+      {/* The underline of the selected tab slides to the next one (Animate UI, P-142). */}
+      <Highlight mode="parent" controlledItems value={selected} click={false} containerClassName="tab-track" className="tab-indicator">
+        {tabs.map((t, i) => (
+          <HighlightItem key={t.id} value={t.id} asChild>
+            <button
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`${idBase}-tab-${t.id}`}
+              aria-selected={t.id === selected}
+              aria-controls={t.controls}
+              tabIndex={t.id === selected ? 0 : -1}
+              className="tab"
+              onClick={() => onSelect(t.id)}
+              onKeyDown={(e) => onKey(e, i)}
+            >
+              {t.label}
+            </button>
+          </HighlightItem>
+        ))}
+      </Highlight>
     </div>
   );
 }

@@ -50,7 +50,11 @@ test.describe('Query checks (production build)', () => {
     for (const s of SETUP) await run(page, s);
     await type(page, JOINED);
     await page.getByRole('button', { name: 'Analyze', exact: true }).click();
-    await expect(page.locator('.ck-teaser')).toContainText('Whole query:', { timeout: 30_000 });
+    // Verdict does not support the aggregation, so the checks open by themselves (P-141); the
+    // Verdict still says what they measured and leads back.
+    await expect(page.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+    await page.getByRole('tab', { name: 'Verdict' }).click();
+    await expect(page.locator('.ck-teaser')).toContainText('Whole query:');
     await page.locator('.ck-teaser').getByRole('button', { name: 'Open Checks' }).click();
     const ck = checks(page);
     await expect(ck.locator('.ck-summary h3')).toContainText('suspicious pattern');

@@ -52,6 +52,11 @@ export interface FlowStep {
   /** Join steps: the right input's rows. */
   readonly rightRows?: string;
   readonly samples: readonly Sample[];
+  /**
+   * The steps whose output rows this step reads, as the analysis built them (empty: reads a table,
+   * or the step it reads was not measured). Drawn as the row journey's connections.
+   */
+  readonly inputs?: readonly string[];
 }
 
 export type ChecksStatus =

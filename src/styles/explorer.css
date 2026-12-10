@@ -825,6 +825,59 @@
 }
 
 /* Likely relationships (P-140). */
+.rel-map {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  margin-bottom: var(--space-3);
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--canvas);
+}
+.rel-map > .react-flow {
+  position: absolute;
+  inset: 0;
+}
+.rel-table {
+  border: var(--rule) solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-size: var(--text-label);
+}
+.rel-table-name {
+  margin: 0;
+  padding: 0 var(--space-3);
+  height: 33px;
+  line-height: 33px;
+  border-bottom: var(--rule) solid var(--border);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rel-table ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rel-table li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  height: 26px;
+  padding: 0 var(--space-3);
+}
+.rel-table li .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rel-unique {
+  color: var(--text-muted);
+  font-size: 11px;
+}
 .rel-list {
   display: grid;
   gap: var(--space-3);
@@ -906,5 +959,31 @@
   .type-row {
     grid-template-columns: 1fr;
     gap: var(--space-1);
+  }
+}
+
+/* The selected tab's underline slides between tabs (Animate UI highlight, P-142). The track carries
+   the row's layout; the tabs stay the tab list's tabs. */
+.tab-track {
+  display: flex;
+  flex-wrap: inherit;
+  align-items: inherit;
+  gap: inherit;
+}
+.tab-indicator {
+  box-sizing: border-box;
+  border-bottom: 2px solid var(--action);
+  pointer-events: none;
+}
+.tab-track .tab {
+  position: relative;
+  z-index: 1;
+}
+.tab-track .tab[aria-selected='true'] {
+  border-bottom-color: transparent;
+}
+@media (forced-colors: active) {
+  .tab-track .tab[aria-selected='true'] {
+    border-bottom-color: Highlight;
   }
 }

@@ -64,55 +64,37 @@
   border: var(--rule) solid var(--border);
   border-radius: var(--radius-panel);
   background-color: var(--canvas);
-  background-image: radial-gradient(circle, var(--border) 1px, transparent 1.2px);
-  cursor: grab;
-  touch-action: none;
   user-select: none;
-}
-.fl-canvas[data-dragging] {
-  cursor: grabbing;
 }
 .fl-canvas:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-ring-width));
 }
-.fl-world {
+.fl-canvas > .react-flow {
   position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
+  inset: 0;
+}
+.fl-canvas .fl-label {
+  padding: 2px var(--space-2);
+  border: var(--rule) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .fl-canvas:not([data-dragging]) .fl-world {
-    transition: transform 140ms ease-out;
-  }
   .fl-node {
     transition: border-color 120ms ease, box-shadow 120ms ease;
   }
 }
 
-/* ---------- Connectors ---------- */
-.fl-edges {
-  position: absolute;
-  top: 0;
-  left: 0;
-  overflow: visible;
-  pointer-events: none;
-}
-.fl-edge {
-  fill: none;
+.react-flow__edge-path.fl-edge {
   stroke: var(--control-border);
   stroke-width: 1.6;
 }
-.fl-edge[data-loss] {
+.react-flow__edge-path.fl-edge[data-loss] {
   stroke-dasharray: 6 4;
-}
-.fl-arrowhead {
-  fill: var(--control-border);
 }
 .fl-edge-label {
   position: absolute;
-  transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -131,7 +113,6 @@
 
 /* ---------- Nodes ---------- */
 .fl-node {
-  position: absolute;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -254,9 +235,6 @@
 
 /* ---------- Controls ---------- */
 .fl-controls {
-  position: absolute;
-  right: var(--space-3);
-  bottom: var(--space-3);
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -367,13 +345,6 @@
 }
 
 @media (forced-colors: active) {
-  .fl-edge,
-  .fl-arrowhead {
-    stroke: CanvasText;
-  }
-  .fl-arrowhead {
-    fill: CanvasText;
-  }
   .fl-node[data-selected] {
     outline: 3px solid Highlight;
   }

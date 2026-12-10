@@ -18,6 +18,8 @@ import { VerdictPanel } from '../verdict/VerdictPanel';
 import { answerFor } from '../verdict/answer';
 import type { DemoStore } from '../../stores/demoStore';
 import { DemoPanel } from '../demo/DemoPanel';
+import { DemoGuide } from '../demo/DemoGuide';
+import { demoQuery } from '../../demo/demo';
 import type { Studio } from '../../app/studio';
 import { WorksheetTabs } from '../studio/WorksheetTabs';
 import { EditorMenu } from '../studio/EditorMenu';
@@ -28,11 +30,14 @@ import { useSettingsStore } from '../settings/context';
 import { ChecksView } from '../checks/ChecksView';
 import { ChecksTeaser } from '../checks/ChecksTeaser';
 import { TraceDialog } from '../checks/TraceDialog';
+import { measuredQuery } from '../../app/checksHandoff';
+import type { ChecksStore } from '../../stores/checksStore';
 import { TrapGallery } from '../practice/TrapGallery';
 import { relocateData } from '../../app/relocate';
 import type { Relocation } from '../../core/datasets/relocate';
 import type { RowValues } from '../../core/insight/trace';
 import '../../styles/checks.css';
+import { Busy } from '../../ui/motion';
 
 export const EDITOR_INPUT_ID = 'sql-editor-input';
 const OUTPUT_VIEW_ID = 'ws-output-view';
@@ -157,9 +162,15 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
   const runButton = useRef<HTMLButtonElement>(null);
   const wasRunning = useRef(running);
   useEffect(() => {
-    if (wasRunning.current && !running && (document.activeElement === document.body || document.activeElement === null)) runButton.current?.focus();
+    if (wasRunning.current && !running && (document.activeElement === document.body || document.activeElement === null)) {
+      // The landing demo runs by itself (P-141): focus waits for its guide instead of an action the visitor did not use.
+      const d = demo.getSnapshot();
+      const touring = d.status === 'loaded' && d.tour === true && workspace.getSnapshot().sql === demoQuery(d.tables) && !document.querySelector('.demo-guide');
+      if (touring) document.getElementById('workspace')?.focus();
+      else runButton.current?.focus();
+    }
     wasRunning.current = running;
-  }, [running]);
+  }, [running, demo, workspace]);
   // A shown result becomes historical once the editor text no longer matches its SQL.
   useEffect(() => runtime.queries.noteEditorText(state.sql), [runtime.queries, state.sql]);
   const narrow = useMediaQuery(NARROW_QUERY);
@@ -280,15 +291,25 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [narrow]);
 
+  // The landing page's demo (P-141): one view at a time on narrow screens, so show its evidence.
+  const tourSeq = demoState.status === 'loaded' && demoState.tour && demoState.example === 'applied' ? demoState.seq : null;
+  const [shownTour, setShownTour] = useState<number | null>(null);
+  if (tourSeq !== null && tourSeq !== shownTour) {
+    setShownTour(tourSeq);
+    setNarrowView('verdict');
+  }
+  const [dismissedTour, setDismissedTour] = useState<number | null>(null);
   const outputView: OutputView = narrow && narrowView !== 'editor' ? narrowView : state.output;
   // Narrow screens keep the editor and its trigger in view, so the latest action's notice is shown
   // beside the actions instead of in a hidden output view.
   const latest = [state.lastRun, state.lastAnalyze].filter((r): r is QueryRequest => r !== null).sort((a, b) => b.seq - a.seq)[0];
   const selectOutput = (v: OutputView) => {
+    studio.handoff?.hold();
     workspace.setOutput(v);
     setNarrowView(v);
   };
   const selectNarrow = (v: NarrowView) => {
+    studio.handoff?.hold();
     setNarrowView(v);
     if (v !== 'editor') workspace.setOutput(v);
   };
@@ -322,6 +343,12 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
       execution={executionSummary(query.state)}
     />
   );
+
+  // Shown above Query checks when the current Verdict could not measure that query's join.
+  const unsupportedVerdict = () =>
+    reportView.report && reportView.current && reportView.report.status === 'unsupported'
+      ? { sql: reportView.report.identity.sqlText, headline: answerFor(reportView.report, true).headline, onOpen: () => selectOutput('verdict') }
+      : null;
 
   const activeSheet = studio.worksheets.active();
   // Suggestions: every table in the session and its columns (from the catalog-reconciled registry).
@@ -412,7 +439,7 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
           Wrap lines
         </Button>
       </div>
-      {narrow && latest ? (latest.kind === 'run' ? <QueryLine state={query.state} /> : latest.sql.trim() === '' ? <EmptyNote /> : <AnalysisLine state={analysis} view={reportView} />) : null}
+      {narrow && latest ? (latest.kind === 'run' ? <QueryLine state={query.state} /> : latest.sql.trim() === '' ? <EmptyNote /> : <AnalysisLine state={analysis} view={reportView} checks={studio.checks} />) : null}
       <div className="editor-host">
         <SqlEditor
           key={sheets.activeId}
@@ -435,6 +462,8 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
         <p id={HINT_ID} className="editor-hint visually-hidden">
           Tab leaves the editor · <kbd>{keyLabel(runKeys)}</kbd> runs the statement at the cursor, or the selection · <kbd>{keyLabel(analyzeKeys)}</kbd> Analyze
         </p>
+        {/* The engine is downloaded when the workspace opens (P-141): show that something is happening. */}
+        {engine.state.kind === 'starting' ? <Busy text="Starting the SQL engine in this tab…" /> : null}
         <p className="cursor-pos" aria-hidden="true">
           Ln {cursor.line}, Col {cursor.column}
           {cursor.selected ? ` (${cursor.selected} selected)` : ''}
@@ -442,6 +471,15 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
       </div>
     </section>
   );
+
+  // Beside the example while its current Verdict is on screen; editing the query removes it.
+  const guide =
+    tourSeq !== null && tourSeq !== dismissedTour && demoPresent && demoState.status === 'loaded' && state.sql === demoQuery(demoState.tables) && reportView.current && reportView.report?.join?.stats && (outputView === 'results' || outputView === 'verdict' || outputView === 'checks')
+      ? <DemoGuide join={reportView.report.join} view={outputView} onOpen={selectOutput} onDismiss={() => {
+          setDismissedTour(tourSeq);
+          requestAnimationFrame(() => document.getElementById(OUTPUT_VIEW_ID)?.focus());
+        }} />
+      : null;
 
   const labelTab = narrow ? `${narrowBase}-tab-${outputView}` : `${outputBase}-tab-${outputView}`;
   const output = (
@@ -462,18 +500,20 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
         </div>
       )}
       {/* Focusable, so keyboard users can always move from the tab into its panel (APG Tabs). */}
-      <div role="tabpanel" id={OUTPUT_VIEW_ID} aria-labelledby={labelTab} className="output-body" tabIndex={0}>
+      {/* Using the output (reading, scrolling, typing in it) keeps the view where it is (P-141). */}
+      <div role="tabpanel" id={OUTPUT_VIEW_ID} aria-labelledby={labelTab} className="output-body" tabIndex={0} onPointerDownCapture={() => studio.handoff?.hold()} onKeyDownCapture={() => studio.handoff?.hold()} onWheelCapture={() => studio.handoff?.hold()}>
+        {guide}
         {outputView === 'results' ? (
           <ResultsPanel state={query.state} getStarted={showDemoPanel ? demoPanel : explorer.getStarted} {...(studio.checks ? { onTrace: traceRow } : {})} />
         ) : outputView === 'verdict' ? (
           detailOpen ? null : (
             <>
-              {studio.checks ? <ChecksTeaser store={studio.checks} editorSql={state.sql} onOpen={() => selectOutput('checks')} /> : null}
+              {studio.checks && !guide ? <ChecksTeaser store={studio.checks} editorSql={state.sql} onOpen={() => selectOutput('checks')} /> : null}
               {verdictPanel(false)}
             </>
           )
         ) : outputView === 'checks' ? (
-          studio.checks ? <ChecksView store={studio.checks} editorSql={state.sql} engineReady={!engineDown} onCheck={runChecks} /> : null
+          studio.checks ? <ChecksView store={studio.checks} editorSql={state.sql} engineReady={!engineDown} onCheck={runChecks} unsupportedVerdict={unsupportedVerdict()} /> : null
         ) : outputView === 'chart' ? (
           views.chart?.(query.state) ?? null
         ) : outputView === 'flow' ? (
@@ -566,15 +606,19 @@ function EmptyNote() {
   );
 }
 
+const NO_SUBSCRIPTION = () => () => undefined;
+
 /** Narrow screens: the latest Analyze outcome in one line beside the actions (the report is in Verdict). */
-function AnalysisLine({ state, view }: { state: AnalysisState; view: import('../../stores/reportStore').ReportView }) {
+function AnalysisLine({ state, view, checks }: { state: AnalysisState; view: import('../../stores/reportStore').ReportView; checks: ChecksStore | null }) {
+  const run = useSyncExternalStore(checks?.subscribe ?? NO_SUBSCRIPTION, () => checks?.getSnapshot().run ?? null);
+  const counted = view.report?.status === 'unsupported' && view.current && run?.status === 'done' && run.report.sqlText === view.report.identity.sqlText && measuredQuery(run.report);
   const text =
     state.status === 'idle' ? null
     : state.status === 'queued' ? 'Queued for analysis'
     : state.status === 'analyzing' ? 'Analyzing…'
     : state.status === 'cancelling' ? 'Cancelling analysis…'
     : view.report && view.report.id === state.reportId
-      ? `Verdict: ${answerFor(view.report, view.current, view.historicalReason).headline} Open Verdict for details.`
+      ? `Verdict: ${answerFor(view.report, view.current, view.historicalReason).headline} ${counted ? 'Query checks counted the whole query: open Checks.' : 'Open Verdict for details.'}`
     : 'Analysis finished · open Verdict to see it';
   if (!text) return null;
   return (

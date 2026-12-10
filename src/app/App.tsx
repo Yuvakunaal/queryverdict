@@ -26,6 +26,8 @@ import type { DemoStore } from '../stores/demoStore';
 import { LANDING_HASH, type Navigation } from '../stores/navigation';
 import { Badge } from '../ui/Badge';
 import { Logo } from '../ui/Logo';
+import { ThemeButton } from '../ui/ThemeButton';
+import { MotionRoot } from '../ui/motion';
 import { Command as CommandIcon, Keyboard, Lock, Moon, PanelLeft, PanelRight, Plus, Settings as SettingsIcon, Sun } from 'lucide-react';
 import type { Activity, Studio } from './studio';
 import { NARROW_QUERY, useMediaQuery } from '../features/workspace/Layout';
@@ -68,7 +70,7 @@ export interface AppProps {
 export function App({ prefs, runtime, workspace, navigation, demo, studio, settings: given }: AppProps) {
   const [ownSettings] = useState(() => given ?? createSettingsStore(null));
   const settings = given ?? ownSettings;
-  const { resultRows } = useSyncExternalStore(settings.subscribe, settings.getSnapshot);
+  const { resultRows, motion } = useSyncExternalStore(settings.subscribe, settings.getSnapshot);
   // The row limit Run SQL uses now (Settings → Results), shown wherever the limit is stated.
   const rowLimit = effectiveResultRows(resultRows, runtime.profile.results.maxRows);
   const shownProfile = useMemo(
@@ -130,8 +132,10 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
   // Demo (M13): one action loads the tables and then the example query and expectation. When the
   // workspace has anything the demo would replace, or anything worth saying (datasets that stay, a
   // taken name, running work), the user confirms first; Cancel changes nothing.
-  const [impact, setImpact] = useState<DemoImpact | null>(null);
+  const [impact, setImpact] = useState<(DemoImpact & { readonly tour: boolean }) | null>(null);
   const demoOpener = useRef<HTMLElement | null>(null);
+  // The landing page's demo goes on to run and analyze the example (P-141).
+  const demoTour = useRef(false);
   const demoReturnFocus = useMemo(() => ({
     get current(): HTMLElement | null {
       const o = demoOpener.current;
@@ -144,10 +148,11 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
     workspace.setVerdictDetail(false);
     workspace.setOutput('results');
     navigation.go('workspace');
-    demo.load();
+    demo.load({ tour: demoTour.current });
   }, [demo, navigation, workspace]);
-  const requestDemo = useCallback((opener: HTMLElement) => {
+  const requestDemo = useCallback((opener: HTMLElement, tour = false) => {
     demoOpener.current = opener;
+    demoTour.current = tour;
     const s = demo.getSnapshot().status;
     if (s === 'loading' || s === 'cancelling') {
       // One load at a time: a repeated request only shows the load in progress.
@@ -161,8 +166,9 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
       hasResult: runtime.queries.getSnapshot().state.status !== 'idle',
       hasReport: runtime.reports.getSnapshot().report !== null,
       pendingWork: runtime.operations.getSnapshot().filter((o) => o.phase !== 'settled' && o.kind !== 'catalog').length,
+      tour,
     });
-    if (next.needsConfirmation) setImpact(next);
+    if (next.needsConfirmation) setImpact({ ...next, tour });
     else startDemo();
   }, [demo, navigation, runtime, startDemo, workspace]);
   const cancelDemo = useCallback(() => setImpact(null), []);
@@ -243,10 +249,10 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
   }, [view, studio, runtime.announcer]);
 
   return (
-    <>
+    <MotionRoot still={motion === 'off'}>
     {caseLink.viewer}
     {view === 'docs' ? <DocsPage theme={resolvedTheme} onThemeChange={prefs.setTheme} onOpenWorkspace={() => navigation.go('workspace')} /> : null}
-    {view === 'landing' ? <Landing onTryDemo={requestDemo} onOpenWorkspace={() => navigation.go('workspace')} demoLoading={demoLoading} theme={resolvedTheme} onThemeChange={prefs.setTheme} /> : null}
+    {view === 'landing' ? <Landing onTryDemo={(opener) => requestDemo(opener, true)} onOpenWorkspace={() => navigation.go('workspace')} demoLoading={demoLoading} theme={resolvedTheme} onThemeChange={prefs.setTheme} /> : null}
     {entered ? (
     <SettingsContext.Provider value={settings}>
     <DialogSuspendContext.Provider value={view !== 'workspace'}>
@@ -299,16 +305,14 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
           <button ref={shortcutsButton} type="button" className="st-icon-btn" aria-label="Shortcuts" title="Keyboard shortcuts" onClick={() => setShortcutsOpen(true)} aria-haspopup="dialog">
             <Keyboard size={16} aria-hidden="true" />
           </button>
-          <button type="button" className="st-icon-btn" aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`} title={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => prefs.setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
-            {resolvedTheme === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-          </button>
+          <ThemeButton className="st-icon-btn" theme={resolvedTheme} onChange={prefs.setTheme} icon={(t) => (t === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />)} />
           <button ref={settingsButton} type="button" className="st-icon-btn" aria-label="Settings" title="Settings" onClick={() => setSettingsOpen(true)} aria-haspopup="dialog">
             <SettingsIcon size={16} aria-hidden="true" />
           </button>
         </div>
       </header>
       <RecoveryNotice view={recovery} engine={engine.state} entries={entries} registry={runtime.datasets.registry} recovery={runtime.recovery} announcer={runtime.announcer} onRetry={() => runtime.start()} />
-      <DemoNotice state={demoState} demo={demo} onLoadAgain={requestDemo} />
+      <DemoNotice state={demoState} demo={demo} onLoadAgain={(opener) => requestDemo(opener, demoState.status !== 'idle' && demoState.tour === true)} />
       {caseLink.banner}
       <div className="st-body">
         <ActivityBar isActive={isActivityActive} onActivity={onActivity} />
@@ -408,7 +412,7 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
     </DialogSuspendContext.Provider>
     </SettingsContext.Provider>
     ) : null}
-    <DemoDialog impact={impact} onCancel={cancelDemo} onConfirm={startDemo} returnFocus={demoReturnFocus} />
-    </>
+    <DemoDialog impact={impact} tour={impact?.tour ?? false} onCancel={cancelDemo} onConfirm={startDemo} returnFocus={demoReturnFocus} />
+    </MotionRoot>
   );
 }

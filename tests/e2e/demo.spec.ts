@@ -56,12 +56,14 @@ async function landing(page: Page, width = 1440, height = 900) {
 async function demoLoaded(page: Page) {
   await expect(page.getByRole('heading', { name: /^Demo loaded/ })).toBeVisible({ timeout: 30_000 });
 }
-/** Waits until the demo is loaded in a workspace that already shows earlier results (the panel is not shown then). */
-async function demoReady(page: Page, query = EXPECTED.query) {
-  await expect(status(page)).toHaveText(/^Demo loaded: /, { timeout: 30_000 });
+
+/** The landing page's demo has run and analyzed its example (P-141): the guide is up and the query is in the editor. */
+async function demoShown(page: Page, query = EXPECTED.query) {
+  await expect(page.getByRole('region', { name: 'About this example' })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.app-header')).toContainText('Illustrative data');
   await expect.poll(() => editorText(page)).toBe(query);
 }
+const worksheets = (page: Page) => page.locator('[role="toolbar"][aria-label="Worksheets"] [data-worksheet]');
 
 /** Result rows of the grid (data cells only), sorted for comparison: the display order is not guaranteed. */
 async function resultRows(page: Page) {
@@ -109,7 +111,7 @@ async function runInEditor(page: Page, sql: string) {
 }
 
 test.describe('Landing and demo (production build)', () => {
-  test('UX-001: landing → Try the demo from an empty session; real import; Run SQL and Analyze stay explicit; counts match the known answers; same-origin only; nothing stored', async ({ page, context, browserName }) => {
+  test('UX-001: landing → Try the demo from an empty session; real import; the example is run and analyzed (P-141); counts match the known answers; same-origin only; nothing stored', async ({ page, context, browserName }) => {
     const requests = captureRequests(context);
     await landing(page);
     await expect(page).toHaveTitle('QueryVerdict · Your query passed. Did your data?');
@@ -138,9 +140,8 @@ test.describe('Landing and demo (production build)', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page).toHaveURL(`${APP}#/workspace`);
     await expect(page).toHaveTitle('SQL workspace · QueryVerdict');
-    await demoLoaded(page);
-    await expect(page.locator('.app-header')).toContainText('Illustrative data');
-    await expect(status(page)).toHaveText(/^Demo loaded: session tables orders and customers/);
+    await demoShown(page);
+    await expect(status(page)).toHaveText(/^Verdict: The result has 8 rows from 8 orders rows/, { timeout: 30_000 });
     // Real session tables with the demo origin and measured row counts, from the bundled CSV files.
     const entries = await page.evaluate(() => (window as unknown as { __qvApp?: Rt }).__qvApp ?? null);
     expect(entries).toBeNull(); // the production build exposes no runtime
@@ -150,29 +151,18 @@ test.describe('Landing and demo (production build)', () => {
     await expect(tree).toContainText('8 rows');
     await expect(tree).toContainText('9 rows');
     await expect(tree.getByText('Demo · CSV')).toHaveCount(2);
-    // The example query is in the editor; nothing has run.
+    // The example is in the editor, already run and analyzed, with nothing else to press: the actual
+    // DuckDB result equals the brute-force rows and the production report carries the known answers.
     expect(await editorText(page)).toBe(EXPECTED.query);
-    await expect(page.getByRole('table', { name: /Result of Run SQL/ })).toHaveCount(0);
-    await page.getByRole('tab', { name: 'Verdict' }).click();
-    await expect(page.locator('article.verdict .vd-tags')).toHaveCount(0); // no report until Analyze
-    await expect(page.getByRole('list', { name: 'Declared expectations' })).toHaveText(/1\. No left fan-out · Join 1 · left input/);
-    await page.getByRole('tab', { name: 'Results' }).click();
-    await axe(page, 'workspace, demo loaded');
-    await shot(page, `m13-demo-loaded-${browserName}`);
-
-    // Run SQL (explicit): the actual DuckDB result equals the brute-force rows.
-    await page.getByRole('button', { name: 'Run SQL' }).click();
-    await expect(status(page)).toHaveText(`SQL executed · ${EXPECTED.output.rows} rows shown.`, { timeout: 30_000 });
-    expect(await resultRows(page)).toEqual(EXPECTED.output.sortedRows.map((r) => r.map(String)).sort((a, b) => a.join('|').localeCompare(b.join('|'))));
-    await shot(page, `m13-demo-results-${browserName}`);
-
-    // Analyze (explicit): the production VerdictService report carries the known answers.
-    await page.getByRole('button', { name: 'Analyze', exact: true }).click();
     await expectKnownAnswers(page);
-    await expect(page.locator('.app-header')).toContainText('Illustrative data'); // the marker stays
+    await expect(page.getByRole('list', { name: 'Declared expectations' })).toHaveText(/1\. No left fan-out · Join 1 · left input/);
     await page.locator('.output-body').evaluate((el) => (el.scrollTop = 0));
     await shot(page, `m13-demo-verdict-${browserName}`);
     await axe(page, 'workspace, demo report');
+    await page.getByRole('tab', { name: 'Results' }).click();
+    expect(await resultRows(page)).toEqual(EXPECTED.output.sortedRows.map((r) => r.map(String)).sort((a, b) => a.join('|').localeCompare(b.join('|'))));
+    await shot(page, `m13-demo-results-${browserName}`);
+    await expect(page.locator('.app-header')).toContainText('Illustrative data'); // the marker stays
 
     // Same origin only (static assets of this site); nothing stored.
     // (WebKit also reports reads of this page's own blob: URLs, which never leave the browser.)
@@ -193,6 +183,31 @@ test.describe('Landing and demo (production build)', () => {
     expect(new URL(page.url()).hash).toBe('#/workspace'); // only the public view identifier
   });
 
+  test('Load demo inside the workspace runs nothing: Run SQL and Analyze stay explicit', async ({ page, browserName }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(WORKSPACE);
+    await expect(status(page)).toHaveText('Engine ready', { timeout: 30_000 });
+    await page.getByRole('button', { name: 'Load demo' }).click();
+    await demoLoaded(page);
+    await expect(status(page)).toHaveText(/^Demo loaded: session tables orders and customers/);
+    await expect(worksheets(page)).toHaveCount(1); // the editor's own worksheet, not a new one
+    // The example query is in the editor; nothing has run.
+    expect(await editorText(page)).toBe(EXPECTED.query);
+    await expect(page.getByRole('table', { name: /Result of Run SQL/ })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'About this example' })).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Verdict' }).click();
+    await expect(page.locator('article.verdict .vd-tags')).toHaveCount(0); // no report until Analyze
+    await expect(page.getByRole('list', { name: 'Declared expectations' })).toHaveText(/1\. No left fan-out · Join 1 · left input/);
+    await page.getByRole('tab', { name: 'Results' }).click();
+    await axe(page, 'workspace, demo loaded');
+    await shot(page, `m13-demo-loaded-${browserName}`);
+    await page.getByRole('button', { name: 'Run SQL' }).click();
+    await expect(status(page)).toHaveText(`SQL executed · ${EXPECTED.output.rows} rows shown.`, { timeout: 30_000 });
+    await page.getByRole('button', { name: 'Analyze', exact: true }).click();
+    await expectKnownAnswers(page);
+  });
+
   test('keyboard only: Tab to Try the demo, Enter, and focus lands in the workspace', async ({ page, browserName }) => {
     await landing(page);
     // Safari/WebKit moves Tab between text fields only by default; Option+Tab reaches links and buttons (as in shell.spec).
@@ -203,9 +218,9 @@ test.describe('Landing and demo (production build)', () => {
     }
     await expect(tryDemo(page)).toBeFocused();
     await page.keyboard.press('Enter');
-    await demoLoaded(page);
-    const focused = await page.evaluate(() => document.activeElement?.id ?? document.activeElement?.tagName);
-    expect(['demo-panel-title', 'demo-notice-title', 'workspace']).toContain(focused);
+    await demoShown(page);
+    // Focus arrives with the evidence (P-141), not on a button the visitor never used.
+    await expect(page.getByRole('region', { name: 'About this example' })).toBeFocused();
     // The workspace wordmark returns to the landing page, focus on its headline.
     await page.locator('a.wordmark').focus();
     await page.keyboard.press('Enter');
@@ -244,7 +259,7 @@ test.describe('Landing and demo (production build)', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   });
 
-  test('replacing an active workspace asks first: Cancel keeps everything; confirming replaces only the SQL and expectations', async ({ page, browserName }) => {
+  test('an active workspace is asked first: Cancel keeps everything; confirming keeps the SQL in its worksheet', async ({ page, browserName }) => {
     await landing(page);
     await page.getByRole('button', { name: 'Open workspace' }).first().click();
     await expect(page).toHaveURL(`${APP}#/workspace`);
@@ -259,8 +274,9 @@ test.describe('Landing and demo (production build)', () => {
     const dialog = page.getByRole('dialog', { name: 'Load the demo?' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
-    await expect(dialog).toContainText('The query in the editor is replaced by the example query.');
-    await expect(dialog).toContainText('The result shown now stays visible, marked as earlier work, because the query changes.');
+    await expect(dialog).toContainText('runs and analyzes the example.');
+    await expect(dialog).toContainText('The result shown now is replaced when the example is run and analyzed.');
+    await expect(dialog).toContainText('Your worksheets are not changed: the example opens in its own worksheet.');
     await expect(dialog).toContainText('Your datasets are not changed: mine.');
     await axe(page, 'demo replacement dialog');
     await shot(page, `m13-demo-confirm-${browserName}`);
@@ -278,17 +294,14 @@ test.describe('Landing and demo (production build)', () => {
     expect(await editorText(page)).toBe(mySql);
     await expect(page.locator('#datasets-panel')).not.toContainText('orders');
     await expect(page.locator('.app-header')).not.toContainText('Illustrative data');
-    // Confirm: the user's table stays, the demo loads, the SQL is replaced, the old result is historical.
+    // Confirm: the user's table stays, the demo loads in a new worksheet, the user's SQL is untouched.
     await page.locator('a.wordmark').click();
     await tryDemo(page).click();
-    await dialog.getByRole('button', { name: 'Replace and load demo' }).click();
-    await demoReady(page);
+    await dialog.getByRole('button', { name: 'Load demo' }).click();
+    await demoShown(page);
     await expect(page.locator('#datasets-panel')).toContainText('mine');
-    await expect(page.locator('.output-body')).toContainText(/earlier|historical|no longer matches/i); // the old result is labelled
-    expect(await editorText(page)).toBe(EXPECTED.query);
-    // Undo in the editor restores the user's own query (the replacement is one undo step, P-088).
-    await page.locator('#sql-editor-input').click();
-    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Z' : 'Control+Z');
+    await expect(worksheets(page)).toHaveCount(2);
+    await worksheets(page).first().click();
     await expect.poll(() => editorText(page)).toBe(mySql);
   });
 
@@ -298,7 +311,7 @@ test.describe('Landing and demo (production build)', () => {
     // A second request while loading only shows the load in progress.
     await page.locator('a.wordmark').click();
     await tryDemo(page).click();
-    await demoLoaded(page);
+    await demoShown(page);
     const tree = page.locator('#datasets-panel');
     await expect(tree.getByText('Demo · CSV')).toHaveCount(2);
     await expect(tree).not.toContainText('orders_2');
@@ -309,9 +322,10 @@ test.describe('Landing and demo (production build)', () => {
     await expect(dialog).toContainText('The demo tables (customers, orders) are loaded again from the bundled files.');
     await expect(dialog).not.toContainText('replaced by the example query');
     await dialog.getByRole('button', { name: 'Load demo' }).click();
-    await demoLoaded(page);
+    await demoShown(page);
     await expect(tree.getByText('Demo · CSV')).toHaveCount(2);
     await expect(tree).not.toContainText('_2');
+    await expect(worksheets(page)).toHaveCount(2); // the example's worksheet is used again, not copied
     await page.getByRole('button', { name: 'Analyze', exact: true }).click();
     await expectKnownAnswers(page);
   });
@@ -325,8 +339,8 @@ test.describe('Landing and demo (production build)', () => {
     await tryDemo(page).click();
     const dialog = page.getByRole('dialog', { name: 'Load the demo?' });
     await expect(dialog).toContainText('The name orders is already used, so the demo table gets a numbered name (for example orders_2)');
-    await dialog.getByRole('button', { name: 'Replace and load demo' }).click();
-    await demoReady(page, EXPECTED.query.replace('FROM orders AS o', 'FROM orders_2 AS o'));
+    await dialog.getByRole('button', { name: 'Load demo' }).click();
+    await demoShown(page, EXPECTED.query.replace('FROM orders AS o', 'FROM orders_2 AS o'));
     await page.getByRole('button', { name: 'Analyze', exact: true }).click();
     await expectKnownAnswers(page, 'orders_2');
   });
@@ -340,7 +354,7 @@ test.describe('Landing and demo (production build)', () => {
     await page.locator('a.wordmark').click();
     await tryDemo(page).click();
     const dialog = page.getByRole('dialog', { name: 'Load the demo?' });
-    await dialog.getByRole('button', { name: 'Replace and load demo' }).click();
+    await dialog.getByRole('button', { name: 'Load demo' }).click();
     // Earlier results are shown, so the outcome is announced in the status region.
     await expect(status(page)).toHaveText(/^The demo was not loaded\..*transaction.*No demo table was loaded\. The example query and expectation were not added\.$/i, { timeout: 30_000 });
     expect(await editorText(page)).toBe(mine);
@@ -349,22 +363,22 @@ test.describe('Landing and demo (production build)', () => {
     // The Results view now shows ROLLBACK's outcome; load from the landing page.
     await page.locator('a.wordmark').click();
     await tryDemo(page).click();
-    await page.getByRole('dialog', { name: 'Load the demo?' }).getByRole('button', { name: 'Replace and load demo' }).click();
-    await demoReady(page);
+    await page.getByRole('dialog', { name: 'Load the demo?' }).getByRole('button', { name: 'Load demo' }).click();
+    await demoShown(page);
   });
 
   test('Try the demo before the engine is ready: the load waits for the engine and completes', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(APP);
     await tryDemo(page).click(); // the engine is usually still starting here
-    await demoLoaded(page);
+    await demoShown(page);
     expect(await editorText(page)).toBe(EXPECTED.query);
   });
 
   test('Back and Forward switch views without losing the session; a reload restores the demo tables and the SQL draft (P-129)', async ({ page }) => {
     await landing(page);
     await tryDemo(page).click();
-    await demoLoaded(page);
+    await demoShown(page);
     await page.goBack();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your query passed. Did your data?');
     await page.goForward();

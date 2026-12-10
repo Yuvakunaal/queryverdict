@@ -15,7 +15,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { AXE_TAGS, captureRequests, HARNESS, chooseImport } from './helpers';
+import { AXE_TAGS, captureRequests, HARNESS, chooseImport, showVerdict } from './helpers';
 
 interface Case {
   name: string;
@@ -519,6 +519,7 @@ test.describe('Copy preview in the workspace', () => {
     await setSql(page, 'SELECT * FROM a JOIN b ON a.k + 1 = b.k');
     await page.getByRole('tab', { name: 'Verdict' }).first().click();
     await analyze(page);
+    await showVerdict(page); // an unsupported query's checks open by themselves (P-141)
     await stubClipboard(page, 'record');
     await verdict(page).getByRole('button', { name: 'View diagnostic SQL' }).click();
     await expect(dialog(page).locator('.copy-unavailable')).toContainText('only for an authoritative report');

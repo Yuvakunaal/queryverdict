@@ -4,8 +4,10 @@
 // approved (or that needed no approval) covers the query text and expectations as they were when
 // the load was requested: if either changed while loading, the newer work is kept and the example
 // is offered as an explicit action instead (Codex M13). Run SQL and Analyze stay separate, explicit
-// actions: nothing here runs a query or an analysis. A repeated request while a load is in
-// progress is ignored (one load at a time).
+// actions: nothing here runs a query or an analysis. The one exception is the landing page's
+// demo (P-141, `tour`): the example is handed to `deps.tour`, which opens it in a worksheet of
+// its own and runs and analyses it. A repeated request while a load is in progress is ignored
+// (one load at a time).
 import { DEMO_EXPECTATION, demoQuery, loadDemo, type DemoFileOutcome, type DemoLoad, type DemoTables } from '../demo/demo';
 import type { Datasets } from '../core/datasets/registry';
 import type { OperationHandle } from '../core/engine/types';
@@ -16,14 +18,17 @@ import type { WorkspaceStore } from './workspaceStore';
 
 export type DemoState =
   | { readonly status: 'idle' }
-  | { readonly status: 'loading' | 'cancelling'; readonly seq: number }
+  | { readonly status: 'loading' | 'cancelling'; readonly seq: number; readonly tour?: boolean }
   /** example: applied to the editor; pending (the user's work changed while loading, so it was kept); kept (the user declined it). */
-  | { readonly status: 'loaded'; readonly seq: number; readonly tables: DemoTables; readonly example: 'applied' | 'pending' | 'kept' }
-  | { readonly status: 'failed' | 'cancelled'; readonly seq: number; readonly message: string; readonly files: readonly DemoFileOutcome[] };
+  | { readonly status: 'loaded'; readonly seq: number; readonly tables: DemoTables; readonly example: 'applied' | 'pending' | 'kept'; readonly tour?: boolean }
+  | { readonly status: 'failed' | 'cancelled'; readonly seq: number; readonly message: string; readonly files: readonly DemoFileOutcome[]; readonly tour?: boolean };
 
 export interface DemoStore extends Store<DemoState> {
-  /** Starts a demo load unless one is already in progress (then does nothing and returns false). */
-  load(): boolean;
+  /**
+   * Starts a demo load unless one is already in progress (then does nothing and returns false).
+   * `tour` (the landing page's demo) opens, runs and analyses the example once the tables are in.
+   */
+  load(options?: { readonly tour?: boolean }): boolean;
   /** Cancels the load in progress, if any. */
   cancel(): void;
   /**
@@ -40,6 +45,8 @@ export interface DemoStore extends Store<DemoState> {
 export interface DemoDeps {
   readonly datasets: Pick<Datasets, 'importer' | 'registry'>;
   readonly workspace: Pick<WorkspaceStore, 'setSql' | 'getSnapshot'>;
+  /** Opens, runs and analyses the example (P-141); without it a tour only fills the editor. */
+  readonly tour?: (tables: DemoTables) => void;
   readonly expectations: Pick<ExpectationStore, 'replace' | 'values'>;
   readonly announcer: Pick<Announcer, 'announce'>;
   /** The loader (tests substitute it). */
@@ -62,8 +69,16 @@ export function createDemoStore(deps: DemoDeps): DemoStore {
   const loader = deps.load ?? loadDemo;
   let seq = 0;
   let handle: OperationHandle<DemoLoad> | null = null;
-  const workText = () => JSON.stringify([deps.workspace.getSnapshot().sql, deps.expectations.values()]);
-  const apply = (tables: DemoTables) => {
+  // What the user is working on. A tour also notices a Run SQL or Analyze started meanwhile.
+  const workText = (tour: boolean) => {
+    const w = deps.workspace.getSnapshot();
+    return JSON.stringify([w.sql, deps.expectations.values(), ...(tour ? [w.lastRun?.seq ?? 0, w.lastAnalyze?.seq ?? 0] : [])]);
+  };
+  const apply = (tables: DemoTables, tour: boolean) => {
+    if (tour && deps.tour) {
+      deps.tour(tables);
+      return;
+    }
     deps.workspace.setSql(demoQuery(tables));
     deps.expectations.replace([DEMO_EXPECTATION]);
   };
@@ -84,12 +99,13 @@ export function createDemoStore(deps: DemoDeps): DemoStore {
   return {
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
-    load() {
+    load(options) {
       if (busy()) return false;
       const mine = ++seq;
+      const tour = options?.tour === true;
       // What the approval covered: the query text and expectations at this moment.
-      const approved = workText();
-      store.set({ status: 'loading', seq: mine });
+      const approved = workText(tour);
+      store.set({ status: 'loading', seq: mine, tour });
       deps.announcer.announce('Loading the demo tables…');
       const h = loader(deps.datasets);
       handle = h;
@@ -98,12 +114,12 @@ export function createDemoStore(deps: DemoDeps): DemoStore {
         const files = r.value?.files ?? [];
         const tables = r.value?.tables;
         if (r.terminal.status === 'ok' && tables) {
-          if (workText() === approved) {
-            apply(tables);
-            store.set({ status: 'loaded', seq: mine, tables, example: 'applied' });
-            deps.announcer.announce(`Demo loaded: session tables ${tables.orders} and ${tables.customers}, the example query and the example expectation. Run SQL and Analyze when you are ready.`);
+          if (workText(tour) === approved) {
+            store.set({ status: 'loaded', seq: mine, tables, example: 'applied', tour });
+            deps.announcer.announce(`Demo loaded: session tables ${tables.orders} and ${tables.customers}, the example query and the example expectation.${tour ? ' Running and analyzing the example.' : ' Run SQL and Analyze when you are ready.'}`);
+            apply(tables, tour);
           } else {
-            store.set({ status: 'loaded', seq: mine, tables, example: 'pending' });
+            store.set({ status: 'loaded', seq: mine, tables, example: 'pending', tour });
             deps.announcer.announce(`Demo tables loaded: ${tables.orders} and ${tables.customers}. Your query or expectations changed while the demo was loading, so they were kept. Choose Use the example query to replace them.`);
           }
           return;
@@ -112,7 +128,7 @@ export function createDemoStore(deps: DemoDeps): DemoStore {
         const status = r.terminal.status === 'cancelled' ? 'cancelled' : 'failed';
         const reason = r.terminal.status === 'error' ? r.terminal.message : r.terminal.status === 'refused' ? r.terminal.reason : '';
         const message = demoFailureText(status, files, reason);
-        store.set({ status, seq: mine, message, files });
+        store.set({ status, seq: mine, message, files, tour });
         deps.announcer.announce(message);
       });
       return true;
@@ -120,7 +136,7 @@ export function createDemoStore(deps: DemoDeps): DemoStore {
     cancel() {
       const s = store.getSnapshot();
       if (s.status !== 'loading' || !handle) return;
-      store.set({ status: 'cancelling', seq: s.seq });
+      store.set({ ...s, status: 'cancelling' });
       handle.cancel();
     },
     restoreTables() {
@@ -148,9 +164,9 @@ export function createDemoStore(deps: DemoDeps): DemoStore {
     applyExample() {
       const s = store.getSnapshot();
       if (s.status !== 'loaded' || s.example === 'applied') return;
-      apply(s.tables);
       store.set({ ...s, example: 'applied' });
-      deps.announcer.announce('The example query and the example expectation replaced your query and expectations.');
+      deps.announcer.announce(s.tour ? 'The example opened in its own worksheet; the example expectation replaced yours.' : 'The example query and the example expectation replaced your query and expectations.');
+      apply(s.tables, s.tour === true);
     },
     dismiss() {
       const s = store.getSnapshot();

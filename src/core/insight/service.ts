@@ -44,7 +44,7 @@ export async function runChecks(querier: Querier, input: CheckInput): Promise<Ch
     }
     for (const u of bound.unbounded) c.skip(u);
     const result = await analyseScope(c, node, [], 'Main query', aggregates);
-    await finish(c, () => probe.sql(node, []), result.rows);
+    await finish(c, () => probe.sql(node, []), result.rows, result.step);
     return done(c.steps.length ? (c.notChecked.length ? 'partial' : 'checked') : 'unsupported', result.rows, c.steps.length ? undefined : 'nothing in this query could be measured');
   } catch (e) {
     if (e instanceof NotCheckable) return done('unsupported', null, `Not checked: ${e.message}.`);

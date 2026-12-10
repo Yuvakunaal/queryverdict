@@ -24,14 +24,18 @@ function project(lock: Record<string, Record<string, unknown>>, installed: Recor
 }
 
 describe('notices inventory', () => {
-  it('real closure: the only problem (DuckDB-WASM ships no licence file) is covered by verified upstream texts; no exceptions remain (P-133)', () => {
+  it('real closure: the only problems (two packages ship no licence file) are covered by verified upstream texts; no exceptions remain (P-133, P-143)', () => {
     const { packages, errors } = inventory('.');
     const names = packages.map((p) => p.name);
     for (const n of ['react', 'react-dom', 'scheduler', '@duckdb/duckdb-wasm', 'apache-arrow', 'json-bignum']) expect(names).toContain(n);
-    expect(errors).toEqual(['node_modules/@duckdb/duckdb-wasm (@duckdb/duckdb-wasm@1.33.1-dev57.0): no licence file in the package']);
+    expect(errors).toEqual([
+      'node_modules/@duckdb/duckdb-wasm (@duckdb/duckdb-wasm@1.33.1-dev57.0): no licence file in the package',
+      'node_modules/react-compiler-runtime (react-compiler-runtime@1.0.0): no licence file in the package',
+    ]);
     const { sources, errors: upstreamErrors } = upstreamTexts();
     expect(upstreamErrors).toEqual([]);
     expect(covered(sources, 'npm:@duckdb/duckdb-wasm')).toBe(true);
+    expect(covered(sources, 'npm:react-compiler-runtime')).toBe(true);
     expect(JSON.parse(readFileSync('scripts/notices-exceptions.json', 'utf8'))).toEqual({});
   });
 
@@ -55,6 +59,21 @@ describe('notices inventory', () => {
 
   it('reads the deprecated licenses array (json-bignum declares MIT that way)', () => {
     expect(inventory('.').packages.find((p) => p.name === 'json-bignum')?.licence).toBe('MIT');
+  });
+
+  it('a licence outside the allowlist is accepted only for the reviewed package with the exact text that was read (P-142)', () => {
+    expect(inventory('.').errors.filter((e) => e.includes('@animate-ui/react'))).toEqual([]);
+    const declared = 'SEE LICENSE IN LICENSE.md';
+    const dir = project(
+      { 'node_modules/@animate-ui/react': { version: '2.4.6', license: declared }, 'node_modules/other': { version: '1.0.0', license: declared } },
+      { 'node_modules/@animate-ui/react': { version: '2.4.6', license: declared, files: ['LICENSE.md'] }, 'node_modules/other': { version: '1.0.0', license: declared, files: ['LICENSE.md'] } },
+    );
+    // The fixture's text is not the reviewed one, and the second package was never reviewed.
+    expect(inventory(dir).errors).toEqual([
+      `node_modules/@animate-ui/react (@animate-ui/react@2.4.6): licence ${declared} is not allowlisted`,
+      `node_modules/other (other@1.0.0): licence ${declared} is not allowlisted`,
+    ]);
+    expect(readFileSync(NOTICES_FILE, 'utf8')).toContain('### @animate-ui/react 2.4.6 (MIT with Commons Clause)');
   });
 
   it('exceptions match only their exact problem; unknown problems and stale exceptions are reported', () => {

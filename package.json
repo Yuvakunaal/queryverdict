@@ -26,6 +26,7 @@
     "notices:fetch": "node scripts/fetch-upstream-notices.mjs"
   },
   "dependencies": {
+    "@animate-ui/react": "2.4.6",
     "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",
     "@codemirror/lang-sql": "6.10.0",
@@ -34,7 +35,9 @@
     "@codemirror/view": "6.44.2",
     "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
     "@lezer/highlight": "1.2.5",
+    "@xyflow/react": "13.0.3",
     "lucide-react": "1.83.0",
+    "motion": "14.14.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
