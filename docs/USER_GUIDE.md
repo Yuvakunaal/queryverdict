@@ -466,6 +466,8 @@ These are the limits in version 1.1.0. They will be confirmed by measurement bef
 
 ## Troubleshooting
 
+**The first visit takes a long time.** Opening the workspace or the demo downloads the DuckDB engine, which is large. The demo's notice and the header show how much has arrived. If the download stops for 30 seconds, the engine is reported as unavailable: check the connection and choose **Retry**, or **Load demo again**.
+
 **Analyze says "No join measured".** The query uses something outside the [supported shape](#analyze-checking-a-join). The answer names what stopped it. Often the fix is to analyse the join on its own first, without `WHERE` or `GROUP BY`.
 
 **Checks says the query was not checked.** Query checks only measure a query they can repeat faithfully. A random sample, a volatile function, a view or a file table function stops them, and the message names it. Query the tables directly to have it checked.

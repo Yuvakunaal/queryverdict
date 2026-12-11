@@ -160,6 +160,7 @@ spikes/browser-feasibility/results/.bench.lock
 
 # Production application (M01): build outputs and generated artifacts
 /dist-harness/
+/dist-root/
 /build/
 /public/duckdb-ext/
 /playwright-report/

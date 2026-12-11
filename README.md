@@ -159,6 +159,24 @@ Browser tests need Playwright's browsers: `npx playwright install chromium firef
 
 Maintenance scripts: `npm run vendor` (download and verify the DuckDB extensions), `npm run build:harness` (test-only build, never deployed), `npm run notices`, `notices:write` and `notices:fetch` (licence inventory and texts).
 
+### Hosting it
+
+`npm run build` writes a static site to `dist/`. It is built for one path, and opens blank if served from another:
+
+| Where | Build with |
+|---|---|
+| GitHub Pages project site, `…/queryverdict/` | `npm run build` (the default) |
+| Vercel | `npm run build` (it uses `/` there) |
+| Any other domain root | `QV_BASE_PATH=/ npm run build` |
+
+After deploying, check the real address:
+
+```bash
+node scripts/check-host.mjs https://your-site.example/
+```
+
+It fails if a file is missing or the engine is sent uncompressed. The engine is about 36 MB, or 8 MB compressed, so compression decides how long a first visit takes.
+
 ## Project structure
 
 ```text

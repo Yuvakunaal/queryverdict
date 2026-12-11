@@ -244,7 +244,7 @@ sequenceDiagram
 - **Settings are fixed at boot** because `lock_configuration = true` rejects later `SET` (spike-verified). Every value comes from `ReleaseProfile`; changing a limit requires a new engine.
 - `castBigIntToDouble: false` keeps 64/128-bit integers exact through Arrow (spike-verified).
 - Extensions are served from the app origin (`public/duckdb-ext/v1.5.4/...`), downloaded at build time and SHA-256 verified (P-018). Runtime extension acquisition from third parties is disabled and verified.
-- **Boot timeout** (`bootTimeoutMs`, default 30 s) covers every step; on timeout the candidate worker is terminated.
+- **Boot timeout** (`bootMs`, default 30 s) limits the time without progress (engine bytes downloaded or a step completed), so a slow first download is not cut off (P-144); on timeout the candidate worker is terminated.
 
 ## 8. Engine protocol and the operation model
 
@@ -447,13 +447,13 @@ export type CellText = { kind: 'null' } | { kind: 'text'; value: string; clipped
 
 | Bound | Default | On expiry |
 |---|---|---|
-| Queue wait (Verdict, import) | 30 s | operation settles `refused` (queue-wait), never starts |
+| Queue wait (Verdict, import) | 30 s, not counted while the engine is `starting` (P-144) | operation settles `refused` (queue-wait), never starts |
 | Run SQL deadline | none by default (user cancels) | — (P0 proposal; long ordinary queries are the user's choice; a configurable cap is AM-009 open) |
 | Import deadline | 120 s | cancel → grace → terminate |
 | Verdict deadline | 30 s (including queue wait) | cancel → grace → terminate; report `budget-exhausted` |
 | Cancel grace (request, then settle) | 2 s + 2 s | terminate worker, revoke lease, recover |
 | Cleanup statement | 5 s | invalidate (terminate + recover) |
-| Boot / recovery | 30 s / 45 s | `failed` |
+| Boot / recovery | 30 s without progress / 45 s in total | `failed` |
 
 ### 12.2 Cancel flow
 
@@ -645,7 +645,7 @@ GitHub Pages request logging is outside QueryVerdict's control and is documented
 
 ## 20. Deployment, browsers and licensing
 
-- **Build:** `vite build` with `base: '/queryverdict/'` (project site subpath; spike-proven), then `check-artifact.mjs`. Assets are hashed; WASM and extensions served from the same origin.
+- **Build:** `vite build` with the base path from `scripts/csp.mjs` (`QV_BASE_PATH`, else `/` on Vercel, else the project site subpath `/queryverdict/`; P-144), then `check-artifact.mjs`. After a deployment, `node scripts/check-host.mjs <address>` checks that the files load and the engine is compressed. Assets are hashed; WASM and extensions served from the same origin.
 - **Deploy:** GitHub Actions builds and deploys the `dist/` artifact to Pages (`actions/deploy-pages`; see §24). The licence (MIT, P-133) and third-party notices (P-134, PRD QV-REL-002) are in place and ship with the site; the build fails if the notices are stale. Deployment still waits for the M15 browser and limit qualification.
 - **No COOP/COEP:** Pages cannot set headers, so no cross-origin isolation, no SharedArrayBuffer, no WASM threads: the single-threaded `eh` bundle with `mvp` fallback (P-016).
 - **First load (measured in the spike build):** `duckdb-eh.wasm` 35.9 MB (8.05 MB gzip-9 measured locally; Pages' actual transfer encoding to be measured), browser worker 0.77 MB, `parquet` extension 3.2 MB, `json` 0.8 MB (eh), app bundle ~0.45 MB plus the chosen editor. The mvp fallback bundle (41.3 MB) is only fetched if `eh` is unsupported. A first-load budget is proposed for the PRD (AM-015).

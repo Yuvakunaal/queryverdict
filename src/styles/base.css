@@ -254,7 +254,9 @@ select {
 .relative {
   position: relative;
 }
-/* Settings → Animations → Off: CSS motion stops too; Animate UI reads the same choice. */
+/* Settings → Animations → Off: CSS motion stops too; Animate UI reads the same choice. The root
+   itself is listed: it is what scrolls when an in-page link is followed. */
+:root[data-motion='off'],
 :root[data-motion='off'] *,
 :root[data-motion='off'] *::before,
 :root[data-motion='off'] *::after {
@@ -306,4 +308,20 @@ select {
   50% {
     opacity: 0.3;
   }
+}
+
+/* The engine download inside the demo's loading notice (P-144). */
+.demo-engine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.demo-engine progress {
+  width: min(100%, 20rem);
+  height: 0.5rem;
+  accent-color: var(--action);
+}
+.demo-engine-note {
+  color: var(--text-muted);
+  font-size: var(--text-meta);
 }

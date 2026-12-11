@@ -148,8 +148,10 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
     workspace.setVerdictDetail(false);
     workspace.setOutput('results');
     navigation.go('workspace');
+    // Asking for the demo again after the engine failed to start retries the engine too.
+    if (runtime.engine.getSnapshot().state.kind === 'failed') runtime.start();
     demo.load({ tour: demoTour.current });
-  }, [demo, navigation, workspace]);
+  }, [demo, navigation, runtime, workspace]);
   const requestDemo = useCallback((opener: HTMLElement, tour = false) => {
     demoOpener.current = opener;
     demoTour.current = tour;
@@ -280,7 +282,7 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
           <span className="header-context">Local workspace</span>
           <span className="st-engine" data-tone={engine.state.kind === 'failed' ? 'failed' : engine.state.kind === 'ready' || engine.state.kind === 'busy' ? 'ready' : 'working'} aria-hidden="true">
             <span className="st-engine-dot" />
-            {engine.state.kind === 'ready' || engine.state.kind === 'busy' ? 'Engine ready' : engine.state.kind === 'failed' ? 'Engine failed' : engine.state.kind === 'recovering' ? 'Recovering' : 'Starting DuckDB'}
+            {engine.state.kind === 'ready' || engine.state.kind === 'busy' ? 'Engine ready' : engine.state.kind === 'failed' ? 'Engine failed' : engine.state.kind === 'recovering' ? 'Recovering' : engine.download === undefined || engine.download >= 100 ? 'Starting DuckDB' : `Downloading ${engine.download}%`}
           </span>
           {illustrative ? <Badge>Illustrative data</Badge> : null}
         </div>
@@ -312,7 +314,7 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
         </div>
       </header>
       <RecoveryNotice view={recovery} engine={engine.state} entries={entries} registry={runtime.datasets.registry} recovery={runtime.recovery} announcer={runtime.announcer} onRetry={() => runtime.start()} />
-      <DemoNotice state={demoState} demo={demo} onLoadAgain={(opener) => requestDemo(opener, demoState.status !== 'idle' && demoState.tour === true)} />
+      <DemoNotice state={demoState} engine={engine} demo={demo} onLoadAgain={(opener) => requestDemo(opener, demoState.status !== 'idle' && demoState.tour === true)} />
       {caseLink.banner}
       <div className="st-body">
         <ActivityBar isActive={isActivityActive} onActivity={onActivity} />
