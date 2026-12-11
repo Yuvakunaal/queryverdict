@@ -875,10 +875,23 @@ The first CI run had 1130 passed, 4 failed, 12 skipped.
 - **Skip-link test, Chromium:** not reproduced (50 local trials, including a 6× slower CPU; 180 repeats in the Linux container). The likely but unproven cause is a Tab pressed before the app had drawn. The test now waits for the link to exist first; its assertions are unchanged.
 - **Local verification:** a run of the 21 affected test files in the container was stopped after 243 of 753 tests (all passed) to save battery. The full suite is left to CI.
 
+### 2026-12-11: Five fixes from an external review (Claude Code)
+
+Branch `fix/deploy-base-and-first-run`; decision P-144.
+
+- **Blank page at a domain root:** the base path is configurable (`QV_BASE_PATH`, `/` on Vercel). The browser suite now also builds for `/` and tests the home page, the demo and a direct workspace link there.
+- **Slow first visit:** the 30 s boot limit and queue wait would both have ended a first start on a slow link (from the code; the old build was not re-measured). The boot limit now measures time without progress, queued work waits for the boot, the demo notice shows the download, and Load demo again restarts a failed engine. Over a locally throttled 5 Mbit/s link, empty cache, the demo reached its evidence in 68–69 s uncompressed (Chrome, Playwright Firefox and WebKit) and 18 s with gzip (Chrome). One machine, one run each; not a benchmark of any host.
+- **Selected tab off screen at 320 px:** the tab strip scrolls to it without moving focus.
+- **Smooth scrolling with Animations off:** the rule now covers the root element.
+- **Landing copy:** Join Verdict and Query Checks each list what they cover.
+- **Verification:** typecheck, lint, repository check, Vitest **1023/1023**, Python oracle 10/10, demo data check, production build, `npm audit` 0 vulnerabilities; full browser suite on macOS **1158 passed, 12 skipped**; 249 related tests on Linux with DejaVu fonts passed. A later change to the Supported SQL heading was checked by screenshot and build, and is covered by CI.
+- **Not verified:** no real host (none is deployed), so its compression is unchecked; no real Safari, screen reader or slow device.
+
 ## Next steps
 
 1. Maintainer: confirm or reject the Commons Clause dependency (P-142).
-1. Independent review of P-141 to P-143 (Codex); then, on the maintainer's instruction, commit and merge `feat/analysis-discoverability`.
+1. Independent review of P-141 to P-144 (Codex); P-141 to P-143 were merged (pull request #21) before one.
+1. After the first deployment: `node scripts/check-host.mjs <address>`, and try the demo there with an empty cache.
 2. Maintainer: release decision for the unreleased changes (the [release checklist](RELEASE_CHECKLIST.md); the `v1.0.0` and `v1.1.0` tags are also still to be created if wanted).
 3. Maintainer decisions still recorded as open or provisional in [DECISIONS.md](DECISIONS.md) and [SPEC_AMENDMENTS.md](SPEC_AMENDMENTS.md).
 4. Manual checks: VoiceOver (Safari), NVDA (Firefox or Chrome), real browser zoom at 200 %, native Safari.

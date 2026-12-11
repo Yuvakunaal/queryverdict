@@ -27,12 +27,19 @@ export interface EngineInstance {
   terminate(): void;
 }
 
+/** Bytes of the engine module received so far (decompressed), and its full size when known. */
+export interface BootProgress {
+  readonly loadedBytes: number;
+  readonly totalBytes: number | null;
+}
+
 export interface EngineDriver {
   /**
    * Creates a worker and an open, connected, single-threaded in-memory database, before any
-   * lockdown. Must reject (and terminate what it created) if `signal` aborts.
+   * lockdown. Must reject (and terminate what it created) if `signal` aborts. `onProgress`
+   * reports the engine module's download, which also shows that the boot is still moving.
    */
-  boot(signal: AbortSignal): Promise<EngineInstance>;
+  boot(signal: AbortSignal, onProgress?: (progress: BootProgress) => void): Promise<EngineInstance>;
   /** Same-origin URL of the vendored extension repository. */
   readonly extensionRepository: string;
   /** Version of the engine package, for the boot record. */

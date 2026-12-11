@@ -524,28 +524,47 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
         </section>
 
         <section id="supported-sql" className="lp-section" aria-labelledby="supported-title">
-          <Reveal className="lp-wrap lp-split lp-split-top">
-            <div className="lp-split-copy">
+          <Reveal className="lp-wrap">
+            <div className="lp-compare-head">
               <h2 id="supported-title" className="lp-h2">Supported SQL</h2>
               <p className="lp-sub">
                 Run SQL runs DuckDB SQL, compiled to WebAssembly, in this tab, on the CSV, TSV, JSON, NDJSON and Parquet files you import and the tables you create. It runs inside the engine's lockdown: statements that change engine settings or reach the network or files you did not import are refused. Results are shown up to configured limits, and the result view says when it shows only part of one.
               </p>
-              <p className="lp-sub">For a query with the shape on the right, Analyze measures one join and reports exact, validated counts.</p>
+              <p className="lp-sub">Analyze checks your query two ways. Join Verdict proves one join exactly. Query Checks measure the steps of a larger query.</p>
             </div>
-            <div className="lp-sheet">
-              <dl className="lp-spec">
-                <div><dt>Query</dt><dd>A single SELECT of columns, or *</dd></div>
-                <div><dt>Inputs</dt><dd>Two tables in this session</dd></div>
-                <div><dt>Join</dt><dd>INNER JOIN or LEFT JOIN</dd></div>
-                <div><dt>Keys</dt><dd>Equality on columns of the same integer type, one or more, with ON or USING</dd></div>
-                <div>
-                  <dt>Not analysed</dt>
-                  <dd className="mono lp-muted-list">WHERE, GROUP BY, ORDER BY, LIMIT, DISTINCT, CTEs, subqueries, several joins, RIGHT and FULL joins, text keys, views</dd>
-                </div>
-              </dl>
-              <p className="lp-sheet-note">
-                Queries outside this shape are reported as unsupported, with the reason, and never as passing. Verdict does not prove a query correct, check business metrics or rewrite SQL.
-              </p>
+            <div className="lp-compare">
+              <div className="lp-sheet">
+                <h3 className="lp-sheet-title">Join Verdict</h3>
+                <dl className="lp-spec">
+                  <div><dt>Query</dt><dd>A single SELECT of columns, or *</dd></div>
+                  <div><dt>Inputs</dt><dd>Two tables in this session</dd></div>
+                  <div><dt>Join</dt><dd>INNER JOIN or LEFT JOIN</dd></div>
+                  <div><dt>Keys</dt><dd>Equality on columns of the same integer type, one or more, with ON or USING</dd></div>
+                  <div>
+                    <dt>Not analysed</dt>
+                    <dd className="mono lp-muted-list">WHERE, GROUP BY, ORDER BY, LIMIT, DISTINCT, CTEs, subqueries, several joins, RIGHT and FULL joins, text keys, views</dd>
+                  </div>
+                </dl>
+                <p className="lp-sheet-note">
+                  Queries outside this shape are reported as unsupported by Join Verdict, with the reason, and never as passing. It does not prove a query correct, check business metrics or rewrite SQL.
+                </p>
+              </div>
+              <div className="lp-sheet">
+                <h3 className="lp-sheet-title">Query Checks</h3>
+                <dl className="lp-spec">
+                  <div><dt>Query</dt><dd>A SELECT over tables in this session</dd></div>
+                  <div><dt>Follows</dt><dd>CTEs, subqueries in FROM, every join, WHERE, GROUP BY, HAVING, QUALIFY, DISTINCT, set operations and LIMIT</dd></div>
+                  <div><dt>Measures</dt><dd>Rows at each step, counted by DuckDB</dd></div>
+                  <div><dt>Reports</dt><dd>Suspicious patterns and observations with their evidence, never confirmed errors</dd></div>
+                  <div>
+                    <dt>Not checked</dt>
+                    <dd className="mono lp-muted-list">Random samples, volatile functions, views, file table functions</dd>
+                  </div>
+                </dl>
+                <p className="lp-sheet-note">
+                  Anything that could not be measured is listed as not checked. No findings is not proof that a result is right.
+                </p>
+              </div>
             </div>
           </Reveal>
         </section>

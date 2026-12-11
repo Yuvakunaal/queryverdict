@@ -31,5 +31,13 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 120_000,
     },
+    {
+      // The same production build made for a domain root (P-144), checked and served at /.
+      command: 'vite build --outDir dist-root && node scripts/check-artifact.mjs dist-root && vite preview --outDir dist-root --port 4175 --strictPort',
+      url: 'http://127.0.0.1:4175/',
+      env: { QV_BASE_PATH: '/' },
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
   ],
 });

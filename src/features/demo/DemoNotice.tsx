@@ -1,11 +1,26 @@
 import { useEffect, useRef } from 'react';
 import type { DemoState, DemoStore } from '../../stores/demoStore';
+import type { EngineSnapshot } from '../../stores/engineStore';
 import { Button } from '../../ui/Button';
 
 export interface DemoNoticeProps {
   readonly state: DemoState;
+  /** While the engine starts, the loading notice says what it is waiting for. */
+  readonly engine: Pick<EngineSnapshot, 'state' | 'download'>;
   readonly demo: Pick<DemoStore, 'cancel' | 'applyExample' | 'dismiss'>;
   readonly onLoadAgain: (opener: HTMLElement) => void;
+}
+
+/** The engine's first download is by far the longest part of a first visit, so it is shown. */
+function EngineWait({ download }: { readonly download: number | undefined }) {
+  const downloading = download !== undefined && download < 100;
+  return (
+    <p className="demo-engine">
+      <span>{downloading ? `Downloading the DuckDB engine: ${download}%.` : download === undefined ? 'Starting the DuckDB engine.' : 'Engine downloaded. Starting it.'}</span>
+      <progress aria-label="DuckDB engine download" max={100} {...(download === undefined ? {} : { value: download })} />
+      <span className="demo-engine-note">The first visit downloads the engine, which can take a minute or more on a slow connection.</span>
+    </p>
+  );
 }
 
 /**
@@ -15,7 +30,7 @@ export interface DemoNoticeProps {
  * When the control that had focus disappears, focus moves to this notice's heading (or, after an
  * action that ends the notice, to the editor or the workspace) instead of the page.
  */
-export function DemoNotice({ state, demo, onLoadAgain }: DemoNoticeProps) {
+export function DemoNotice({ state, engine, demo, onLoadAgain }: DemoNoticeProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const key = state.status === 'idle' ? 'idle' : state.status === 'loaded' ? `loaded-${state.seq}-${state.example}` : `${state.status}-${state.seq}`;
   useEffect(() => {
@@ -28,6 +43,7 @@ export function DemoNotice({ state, demo, onLoadAgain }: DemoNoticeProps) {
     return (
       <section className="recovery-notice demo-notice" data-tone="neutral" aria-labelledby="demo-notice-title">
         <h2 id="demo-notice-title" className="recovery-title" ref={heading} tabIndex={-1}>Loading the demo</h2>
+        {engine.state.kind === 'starting' ? <EngineWait download={engine.download} /> : null}
         <p>Importing orders.csv and customers.csv, two small synthetic files bundled with QueryVerdict, as session tables. The example query and expectation are added once both tables are available.</p>
         <p className="recovery-actions">
           <Button className="btn-small" onClick={demo.cancel} disabled={state.status === 'cancelling'}>

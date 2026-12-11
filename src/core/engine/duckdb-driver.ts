@@ -3,7 +3,7 @@
 // session's job (lockdown.ts); this file only creates and wraps the engine.
 import * as duckdb from '@duckdb/duckdb-wasm';
 import { BUNDLES, DUCKDB_WASM_PACKAGE_VERSION, bundleName, extensionRepositoryUrl } from './bundles';
-import { ShapeError, StreamStopError, type EngineDriver, type EngineInstance } from './driver';
+import { ShapeError, StreamStopError, type BootProgress, type EngineDriver, type EngineInstance } from './driver';
 import type { BatchConsumer, Cell, QueryShape, Rows } from './types';
 import { utf8Text, type ArrowData } from '../results/arrow';
 
@@ -150,7 +150,7 @@ export class DuckDBDriver implements EngineDriver {
   readonly packageVersion = DUCKDB_WASM_PACKAGE_VERSION;
   constructor(readonly extensionRepository: string = extensionRepositoryUrl()) {}
 
-  async boot(signal: AbortSignal): Promise<EngineInstance> {
+  async boot(signal: AbortSignal, onProgress?: (progress: BootProgress) => void): Promise<EngineInstance> {
     const bundle = await abortable(duckdb.selectBundle(BUNDLES), signal);
     if (!bundle.mainWorker) throw new Error('Selected DuckDB bundle has no worker');
     const worker = new Worker(bundle.mainWorker);
@@ -158,7 +158,8 @@ export class DuckDBDriver implements EngineDriver {
     signal.addEventListener('abort', kill, { once: true });
     try {
       const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
-      await abortable(db.instantiate(bundle.mainModule, bundle.pthreadWorker), signal);
+      const totalBytes = __DUCKDB_WASM_BYTES__[bundleName(bundle.mainModule)];
+      await abortable(db.instantiate(bundle.mainModule, bundle.pthreadWorker, (p) => onProgress?.({ loadedBytes: p.bytesLoaded, totalBytes })), signal);
       await abortable(db.open(DUCKDB_OPEN_CONFIG), signal);
       const conn = await abortable(db.connect(), signal);
       const version = await abortable(db.getVersion(), signal);

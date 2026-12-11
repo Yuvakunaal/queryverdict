@@ -4,6 +4,15 @@ All notable changes to QueryVerdict are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### First visit
+
+- The engine download is shown in percent, and a slow one is no longer cut off: only a download that stops for 30 seconds fails. Work asked for meanwhile waits for the engine.
+- **Load demo again** also restarts an engine that failed to start.
+- The site can be built for a domain root (`QV_BASE_PATH=/`, and by default on Vercel). `scripts/check-host.mjs` checks a deployed address.
+- On narrow screens the selected tab is scrolled into view.
+- **Animations → Off** also stops smooth scrolling on the home page.
+- The home page lists what **Join Verdict** and **Query Checks** each cover.
+
 ### Getting to the evidence
 
 - **Analyze opens Query checks** when Verdict does not support the query and the checks measured it. The Checks tab says that Verdict measured no join. A chosen tab, an edit or any use of the Verdict leaves the view where it is.

@@ -39,6 +39,11 @@ async function exec(page: Page, ...statements: string[]) {
 const hold = (page: Page, re: string | null) => page.evaluate((r) => (window.__qvHarness!.engine.faults.hold = r === null ? null : new RegExp(r)), re);
 const heldCount = (page: Page) => page.evaluate(() => window.__qvHarness!.engine.held.length);
 const restart = (page: Page) => page.evaluate(() => (window as unknown as { __qvApp: Rt }).__qvApp.session.restart('test: engine replaced'));
+/**
+ * The table list is read again after a statement ends, as its own step. The recovery notice names
+ * the SQL tables of the last list read, so a restart must wait until the table is in it.
+ */
+const listed = (page: Page, table: string) => expect.poll(() => page.evaluate((t) => (window as unknown as { __qvApp: Rt }).__qvApp.datasets.registry.getSnapshot().some((e) => e.relation === t && e.state === 'ready'), table), { timeout: 20_000 }).toBe(true);
 const notice = (page: Page, name: string) => page.getByRole('region', { name });
 const setSql = (page: Page, sql: string) => page.evaluate((s) => (window as unknown as { __qvWorkspace: { setSql(s: string): void } }).__qvWorkspace.setSql(s), sql);
 async function axe(page: Page, label: string) {
@@ -216,6 +221,7 @@ test.describe('recovery UX (harness app view)', () => {
   test('Codex M10: recovery context survives a failed Retry; a successful Retry names the lost SQL tables; focus never falls to the page', async ({ page }) => {
     await ready(page);
     await exec(page, 'CREATE TABLE lose_me AS SELECT 1 AS k');
+    await listed(page, 'lose_me');
     await page.evaluate(() => (window.__qvHarness!.engine.faults.failStatement = 'SET enable_external_access = false'));
     await restart(page);
     await expect(notice(page, 'Engine recovery failed')).toBeVisible();
@@ -238,6 +244,7 @@ test.describe('recovery UX (harness app view)', () => {
   test('Codex M10 re-review: when data changed after the table list was read, the notice says the list of lost SQL tables may be incomplete', async ({ page }) => {
     await ready(page);
     await exec(page, 'CREATE TABLE known_one AS SELECT 1 AS k');
+    await listed(page, 'known_one');
     await hold(page, "^SELECT 'table'"); // the catalog read after the next statement does not finish
     await exec(page, 'CREATE TABLE unseen AS SELECT 2 AS k');
     await expect.poll(() => heldCount(page), { timeout: 20_000 }).toBe(1);

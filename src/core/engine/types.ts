@@ -129,6 +129,7 @@ export interface BootInfo {
 export type SessionEvent =
   | { readonly type: 'state'; readonly state: SessionState }
   | { readonly type: 'ready'; readonly info: BootInfo }
+  | { readonly type: 'boot-progress'; readonly loadedBytes: number; readonly totalBytes: number | null }
   | { readonly type: 'epoch'; readonly epoch: DataEpoch }
   | {
       readonly type: 'operation';

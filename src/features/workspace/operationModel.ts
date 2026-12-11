@@ -112,7 +112,9 @@ export function entryState(o: OperationEntry, engine: SessionState, effective?: 
 /** Why a queued operation waits, from the engine state and the operation ahead of it. */
 export function queuedReason(o: OperationEntry, ops: readonly OperationEntry[], engine: SessionState): string {
   const limit = o.queueWaitMs ? ` It is not started if it waits longer than ${limitText(o.queueWaitMs)} (limit).` : '';
-  if (engine.kind === 'idle' || engine.kind === 'starting') return `Waiting for the engine to start.${limit}`;
+  // While the engine starts, the wait is not counted: a first start downloads the engine.
+  if (engine.kind === 'starting') return `Waiting for the engine to start.${o.queueWaitMs ? ` Its ${limitText(o.queueWaitMs)} queue limit starts once the engine is ready.` : ''}`;
+  if (engine.kind === 'idle') return `Waiting for the engine to start.${limit}`;
   if (engine.kind === 'recovering') return `Waiting for the engine to recover.${limit}`;
   const active = ops.find((x) => x.phase === 'active');
   const ahead = ops.filter((x) => x.phase === 'queued' && x.seq < o.seq).length; // FIFO order, not time

@@ -1,9 +1,12 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { BASE_PATH, CSP } from './scripts/csp.mjs';
 
 const duckdbPkg = JSON.parse(readFileSync(new URL('./node_modules/@duckdb/duckdb-wasm/package.json', import.meta.url), 'utf8')) as { version: string };
+// Sizes of the two engine modules as the browser counts them (decompressed), for download progress.
+const size = (name: string) => statSync(new URL(`./node_modules/@duckdb/duckdb-wasm/dist/${name}`, import.meta.url)).size;
+const wasmBytes = { eh: size('duckdb-eh.wasm'), mvp: size('duckdb-mvp.wasm') };
 
 /**
  * Ships the licence and third-party notices with the site (P-133, QV-REL-002) as plain text at
@@ -41,7 +44,7 @@ function metaCsp(): Plugin {
 export default defineConfig({
   base: BASE_PATH,
   plugins: [react(), metaCsp(), licenceFiles()],
-  define: { __DUCKDB_WASM_VERSION__: JSON.stringify(duckdbPkg.version) },
+  define: { __DUCKDB_WASM_VERSION__: JSON.stringify(duckdbPkg.version), __DUCKDB_WASM_BYTES__: JSON.stringify(wasmBytes) },
   optimizeDeps: { exclude: ['@duckdb/duckdb-wasm'] },
   build: {
     target: 'es2022',

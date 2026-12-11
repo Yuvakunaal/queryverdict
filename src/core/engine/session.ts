@@ -274,8 +274,12 @@ export class EngineSession {
     if (this.disposed) throw new PolicyError('The session has been disposed');
     if (this._state.kind !== 'idle' && this._state.kind !== 'failed') throw new RefusedError(`start() is not allowed while ${this._state.kind}`);
     this.setState({ kind: 'starting' });
+    // A first start downloads the engine, which can take minutes on a slow link. Work queued
+    // meanwhile waits for the boot (itself limited), and its queue wait starts when that ends.
+    for (const rec of this.queue) this.pauseQueueWait(rec);
     try {
       const info = await this.bootVerified();
+      for (const rec of this.queue) this.startQueueWait(rec);
       this.setState({ kind: 'ready' });
       this.emit({ type: 'ready', info });
       this.pump();
@@ -289,23 +293,39 @@ export class EngineSession {
     }
   }
 
-  /** Boots a candidate engine; installs it only if every mandatory control is verified in time. */
+  /**
+   * Boots a candidate engine; installs it only if every mandatory control is verified. `bootMs`
+   * limits how long the boot may make no progress (downloaded bytes or a completed step), so a
+   * slow download is not mistaken for a stuck one.
+   */
   private async bootVerified(): Promise<BootInfo> {
     const t0 = this.now();
     const controller = new AbortController();
     this.bootController = controller;
-    const timer = setTimeout(() => controller.abort(new PolicyError(`Engine boot did not finish within ${this.opts.bootMs} ms`)), this.opts.bootMs);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const progressed = () => {
+      clearTimeout(timer);
+      if (!controller.signal.aborted) timer = setTimeout(() => controller.abort(new PolicyError(`Engine boot did not finish within ${this.opts.bootMs} ms of its last progress`)), this.opts.bootMs);
+    };
+    progressed();
     let candidate: EngineInstance | null = null;
     const step = async <T>(p: Promise<T>): Promise<T> => {
       if (controller.signal.aborted) throw controller.signal.reason;
       return await new Promise<T>((resolve, reject) => {
         const onAbort = () => reject(controller.signal.reason);
         controller.signal.addEventListener('abort', onAbort, { once: true });
-        p.then((v) => { controller.signal.removeEventListener('abort', onAbort); resolve(v); }, (e: unknown) => { controller.signal.removeEventListener('abort', onAbort); reject(e); });
+        p.then((v) => { controller.signal.removeEventListener('abort', onAbort); progressed(); resolve(v); }, (e: unknown) => { controller.signal.removeEventListener('abort', onAbort); reject(e); });
       });
     };
     try {
-      candidate = await this.opts.driver.boot(controller.signal);
+      let loaded = 0;
+      candidate = await this.opts.driver.boot(controller.signal, (p) => {
+        if (controller.signal.aborted || p.loadedBytes <= loaded) return;
+        loaded = p.loadedBytes;
+        progressed();
+        this.emit({ type: 'boot-progress', loadedBytes: p.loadedBytes, totalBytes: p.totalBytes });
+      });
+      progressed();
       const inst = candidate;
       const qualified = this.opts.qualifiedVersions ?? [QUALIFIED_DUCKDB_VERSION];
       if (!qualified.includes(inst.duckdbVersion)) throw new PolicyError(`Engine version ${inst.duckdbVersion} is not qualified (expected ${qualified.join(', ')})`);
@@ -375,11 +395,23 @@ export class EngineSession {
     } else if (this._state.kind === 'failed') {
       this.settle(rec, { status: 'refused', reason: `engine failed: ${this._state.reason}` });
     } else {
-      rec.queueTimer = setTimeout(() => this.expireQueued(rec), bounds.queueWaitMs);
+      if (this._state.kind === 'starting') this.pauseQueueWait(rec);
+      else this.startQueueWait(rec);
       this.queue.push(rec);
       this.pump();
     }
     return handle;
+  }
+
+  private startQueueWait(rec: OpRecord) {
+    clearTimeout(rec.queueTimer);
+    rec.queueDeadline = this.now() + rec.bounds.queueWaitMs;
+    rec.queueTimer = setTimeout(() => this.expireQueued(rec), rec.bounds.queueWaitMs);
+  }
+
+  private pauseQueueWait(rec: OpRecord) {
+    clearTimeout(rec.queueTimer);
+    rec.queueDeadline = Number.POSITIVE_INFINITY;
   }
 
   private expireQueued(rec: OpRecord) {
