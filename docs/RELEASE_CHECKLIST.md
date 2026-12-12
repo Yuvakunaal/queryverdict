@@ -28,11 +28,12 @@ npm test
 python3 -m unittest discover -s tests/oracle
 python3 scripts/fixtures/make_demo.py --check
 npm run build            # includes the notices and artifact checks
+QV_BASE_PATH=/ npx vite build --outDir dist-root && QV_BASE_PATH=/ node scripts/check-artifact.mjs dist-root
 npm run test:e2e         # Chromium, Firefox and WebKit
 ```
 
 - [ ] All of the above pass. Record the Playwright totals in the pull request
-- [ ] A manual pass in light and dark themes: the demo, Run SQL, Analyze and each Verdict tab, Query Flow, Profiler, rules, import of each format, Settings, a narrow window
+- [ ] A manual pass in light and dark themes: the demo, the broken revenue walkthrough, Run SQL, Analyze and each Verdict tab, Query Flow, Profiler, rules, import of each format, Settings, a narrow window
 
 ## 4. Tag and publish (after the merge)
 
@@ -44,10 +45,15 @@ awk '/^## \[X.Y.Z\]/{p=1;next} /^## \[|^\[X.Y.Z\]:/{p=0} p' CHANGELOG.md > /tmp/
 gh release create vX.Y.Z --verify-tag --title "QueryVerdict vX.Y.Z" --notes-file /tmp/notes.md
 ```
 
-## 5. Deployment (when a public site exists)
+## 5. Deployment (by hand: the repository has no deploy workflow)
 
-- [ ] Deploy the `dist/` of the tagged commit only
-- [ ] On the deployed site, in Chrome, Firefox and Safari:
-  - the demo works end to end;
+- [ ] Build the tagged commit for its address: the base path (`QV_BASE_PATH` when it is not the default) and `QV_PUBLIC_URL`
+- [ ] Deploy that `dist/` only
+- [ ] `node scripts/check-host.mjs <address>` passes. It reads HTTP assets and does not run the app
+- [ ] On the deployed site, in Chrome, Firefox and Safari, with an empty cache:
+  - the demo works end to end (8 rows in, 8 out, 2 duplicated, 2 dropped);
+  - **Try the broken revenue query** shows 11,134, and the corrected query 9,004;
+  - a direct link to `#/workspace` runs SQL;
+  - a shared link preview shows the card;
   - no request leaves the origin (browser developer tools, Network tab);
   - `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` open from the footer

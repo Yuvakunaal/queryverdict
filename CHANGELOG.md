@@ -4,6 +4,20 @@ All notable changes to QueryVerdict are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Correct figures
+
+- **Query checks** no longer call an inflated total what "the query gets". The figures are stated as measured on the joined rows before HAVING, LIMIT and anything later, and name the clauses that were not applied.
+- **NaN and infinities:** the result grid sorts and takes minimum and maximum as DuckDB does; its sum and average use finite values and say how many were excluded. Overflowed sums, means, histogram edges and chart totals are not shown as numbers.
+
+### Revenue walkthrough
+
+- The home page shows the split-payment example (11,134 reported, 9,004 expected) before anything is downloaded, and **Try the broken revenue query** walks through the broken query, the duplicated purchases and the correction.
+
+### Deployment preparation
+
+- `scripts/check-host.mjs` also checks both engine variants and workers, the pinned extensions, the licence, notices and favicon, and rejects HTML fallback pages and wrong content types.
+- A favicon and a social preview card; absolute social addresses come from `QV_PUBLIC_URL`.
+
 ### First visit
 
 - The engine download is shown in percent, and a slow one is no longer cut off: only a download that stops for 30 seconds fails. Work asked for meanwhile waits for the engine.

@@ -131,7 +131,6 @@ export function HistogramChart({ histogram, column }: { histogram: Histogram; co
           ))}
         </tbody>
       </table>
-      {histogram.nonFinite !== '0' ? <p className="pf-note">{groupDigits(histogram.nonFinite)} NaN or infinite values are not binned.</p> : null}
     </figure>
   );
 }
@@ -188,6 +187,8 @@ export function ColumnDetail({ column: c, outdatedMessage, onClose }: ColumnDeta
         Counts are exact, computed by DuckDB over every row.
         {numeric ? ` Mean, median and standard deviation are computed by DuckDB over every ${c.finiteOnly ? 'finite ' : ''}non-null value (floating point).` : ''}
       </p>
+      {c.nonFinite && c.nonFinite !== '0' ? <p className="pf-note">{groupDigits(c.nonFinite)} NaN or infinite {c.nonFinite === '1' ? 'value is' : 'values are'} excluded from the mean, median, standard deviation and histogram.</p> : null}
+      {c.overflowed?.length ? <p className="pf-note" role="note">Not shown because the calculation overflows the range of a DOUBLE: {c.overflowed.join(', ')}.</p> : null}
       {c.momentsError ? <p className="pf-note" role="note">Mean, median and standard deviation could not be computed: {c.momentsError}</p> : null}
       {numeric && c.histogram ? <HistogramChart histogram={c.histogram} column={c.name} /> : null}
       {numeric && c.histogramError ? <p className="pf-note">The histogram could not be computed: {c.histogramError}</p> : null}

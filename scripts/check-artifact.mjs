@@ -71,6 +71,8 @@ export const SCOPED_INERT_URLS = [
 
 /** Files allowed in the build: hashed JS/CSS/WASM assets and the vendored engine extensions. */
 export const ALLOWED_ASSET = /^assets\/[A-Za-z0-9._-]+\.(js|css|wasm)$/;
+/** The favicon and social preview image, copied from public/ to the site root (P-145). */
+export const SITE_IMAGES = ['favicon.svg', 'social-card.png'];
 /** The licence and third-party notices, as plain text at the site root (P-133). */
 export const NOTICE_FILES = ['LICENSE.txt', 'THIRD_PARTY_NOTICES.txt'];
 /** Vendored DuckDB extensions (scripts/vendor-extensions.mjs); each must match the hash lock. */
@@ -257,7 +259,7 @@ export function checkArtifact(dir) {
       else if (got !== want) errors.push(`${rel}: SHA-256 ${got} does not match the lock (${want})`);
       continue;
     }
-    if (NOTICE_FILES.includes(rel)) continue;
+    if (NOTICE_FILES.includes(rel) || SITE_IMAGES.includes(rel)) continue;
     if (rel !== 'index.html' && !ALLOWED_ASSET.test(rel)) errors.push(`${rel}: unexpected file in the build (not index.html or an allowed asset)`);
   }
 

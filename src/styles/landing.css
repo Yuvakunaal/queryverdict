@@ -1127,3 +1127,55 @@ a.wordmark:hover {
     display: none;
   }
 }
+
+/* The second example in the hero (P-145): two figures, one sentence, one action. */
+.lp-revenue {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-top: 28px;
+  padding: 16px;
+  border: var(--rule) solid var(--lp-hair);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.lp-revenue-title {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+.lp-revenue-title span {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-label);
+  font-weight: 400;
+}
+.lp-revenue-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+}
+.lp-revenue-figures > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.lp-revenue-figures dt {
+  color: var(--text-muted);
+  font-size: var(--text-label);
+}
+.lp-revenue-figures dd {
+  margin: 0;
+  font-size: 2rem;
+  line-height: 1.15;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lp-revenue-figures [data-tone='violation'] dd {
+  color: var(--violation-text);
+}
+.lp-revenue p {
+  margin: 0;
+  color: var(--text-muted);
+  max-width: 46ch;
+}

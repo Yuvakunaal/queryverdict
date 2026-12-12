@@ -11,13 +11,24 @@ export interface SortState {
 
 const DECIMAL = /^([+-]?)(\d+)(?:\.(\d+))?$/;
 
-/** Exact order of two numeric texts (plain decimals exactly; others through Number). */
+const INFINITE = /^([+-]?)inf(inity)?$/i;
+
+/** A numeric text as a number, DuckDB's `inf`, `-inf` and `nan` included (Number reads none of them). */
+function toNumber(text: string): number {
+  const m = INFINITE.exec(text);
+  return m ? (m[1] === '-' ? -Infinity : Infinity) : Number(text);
+}
+
+/**
+ * The order DuckDB gives numeric texts: -inf, then the finite values, then inf, then NaN (plain
+ * decimals exactly; others through Number).
+ */
 export function compareNumeric(a: string, b: string): number {
   const x = DECIMAL.exec(a);
   const y = DECIMAL.exec(b);
   if (!x || !y) {
-    const p = Number(a);
-    const q = Number(b);
+    const p = toNumber(a);
+    const q = toNumber(b);
     if (Number.isNaN(p) || Number.isNaN(q)) return Number.isNaN(p) === Number.isNaN(q) ? 0 : Number.isNaN(p) ? 1 : -1;
     return p < q ? -1 : p > q ? 1 : 0;
   }
@@ -54,6 +65,10 @@ export interface ColumnStats {
   readonly sum: string | null;
   readonly average: string | null;
   readonly approximate: boolean;
+  /** Floating point: NaN and infinite values, which the sum and average leave out. */
+  readonly nonFinite: number;
+  /** The finite values add up past the largest DOUBLE, so no sum is given. */
+  readonly overflow: boolean;
   /** Some values were cut or not shown, so they are left out. */
   readonly incomplete: boolean;
 }
@@ -64,6 +79,12 @@ const scaled = (units: bigint, places: number) => {
   const digits = (units < 0n ? -units : units).toString().padStart(places + 1, '0');
   return `${sign}${digits.slice(0, -places)}.${digits.slice(-places)}`;
 };
+
+/** Twelve significant digits; a value that rounding would push past the largest DOUBLE stays whole. */
+function rounded(x: number): string {
+  const short = Number(x.toPrecision(12));
+  return String(Number.isFinite(short) ? short : x);
+}
 
 export function columnStats(result: BoundedResult, column: number): ColumnStats {
   const type = result.columns[column]?.type;
@@ -87,6 +108,8 @@ export function columnStats(result: BoundedResult, column: number): ColumnStats 
   let sum: string | null = null;
   let average: string | null = null;
   let approximate = false;
+  let nonFinite = 0;
+  let overflow = false;
   if (numeric && texts.length) {
     const parts = texts.map((t) => DECIMAL.exec(t));
     if (parts.every((p) => p !== null) && !/^(FLOAT|REAL|DOUBLE)/i.test(type ?? '')) {
@@ -95,14 +118,18 @@ export function columnStats(result: BoundedResult, column: number): ColumnStats 
       sum = scaled(total, places);
       average = String(Number((Number(sum) / texts.length).toPrecision(12)));
     } else {
-      const values = texts.map(Number).filter((v) => Number.isFinite(v));
+      const values = texts.map(toNumber).filter((v) => Number.isFinite(v));
+      nonFinite = texts.length - values.length;
       if (values.length) {
         const total = values.reduce((s, v) => s + v, 0);
-        sum = String(Number(total.toPrecision(12)));
-        average = String(Number((total / values.length).toPrecision(12)));
+        overflow = !Number.isFinite(total);
+        // When the total overflows, the mean is still found by dividing before adding.
+        const mean = overflow ? values.reduce((s, v) => s + v / values.length, 0) : total / values.length;
+        sum = overflow ? null : rounded(total);
+        average = Number.isFinite(mean) ? rounded(mean) : null;
         approximate = true;
       }
     }
   }
-  return { values: texts.length, nulls, distinct: new Set(texts).size, min, max, sum, average, approximate, incomplete };
+  return { values: texts.length, nulls, distinct: new Set(texts).size, min, max, sum, average, approximate, nonFinite, overflow, incomplete };
 }

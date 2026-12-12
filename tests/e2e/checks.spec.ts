@@ -59,7 +59,7 @@ test.describe('Query checks (production build)', () => {
     const ck = checks(page);
     await expect(ck.locator('.ck-summary h3')).toContainText('suspicious pattern');
     await expect(ck).toContainText('sum(o.total) counts some orders rows more than once');
-    await expect(ck).toContainText('the query gets 250, each row once gives 150');
+    await expect(ck).toContainText('the joined rows give 250, each row once gives 150');
     await expect(ck.getByRole('region', { name: 'Row journey' })).toContainText('INNER JOIN');
     await axe(page, 'checks findings');
     await ck.getByRole('tab', { name: /^Row flow/ }).click();

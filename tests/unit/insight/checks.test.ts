@@ -52,15 +52,44 @@ describe('Query checks on the real engine', () => {
     const inflated = r.findings.filter((f) => f.code === 'inflated-aggregate');
     expect(inflated.map((f) => f.title)).toEqual(['sum(o.total) counts some orders rows more than once']);
     // naive: order1 100×2 + order2 50 + order4 20 = 270; once each: 170.
-    expect(inflated[0]!.detail).toContain('the query gets 270, each row once gives 170');
+    expect(inflated[0]!.detail).toContain('the joined rows give 270, each row once gives 170');
     expect(r.checked.join(' ')).toContain('sum(p.amount) counts each payments row once');
+  });
+
+  it('never presents a total measured before HAVING or LIMIT as the query total', async () => {
+    db.exec("CREATE OR REPLACE TABLE sold(id INTEGER, region VARCHAR, amount INTEGER)");
+    db.exec("INSERT INTO sold VALUES (1,'East',100),(2,'West',20)");
+    db.exec('CREATE OR REPLACE TABLE paid_for(sale_id INTEGER)');
+    db.exec('INSERT INTO paid_for VALUES (1),(2),(2)');
+    const base = 'SELECT s.region, sum(s.amount) AS revenue FROM sold s JOIN paid_for p ON p.sale_id = s.id GROUP BY s.region';
+    for (const [clause, sql] of [['HAVING', `${base} HAVING sum(s.amount) > 50`], ['LIMIT', `${base} ORDER BY revenue DESC LIMIT 1`]] as const) {
+      // What the query really returns: East alone, 100.
+      expect(await db.query(`SELECT region, CAST(revenue AS VARCHAR) FROM (${sql}) AS q`, { columns: 2, maxRows: 5 })).toEqual([['East', '100']]);
+      const f = finding(await check(sql), 'inflated-aggregate')!;
+      expect(f.detail).toContain('Added up over every group, the joined rows give 140, each row once gives 120');
+      expect(f.detail).toContain(`${clause} is not applied to these figures`);
+      expect(f.evidence!.columns).toEqual(['s.region', 'Joined rows', 'Each sold row once']);
+      expect(f.evidence!.note).toBe('Every group added up, before later clauses: joined rows 140, each sold row once 120');
+      expect(`${f.title} ${f.detail} ${f.evidence!.note} ${f.evidence!.columns.join(' ')}`).not.toMatch(/the query gets|your query/i);
+    }
+    const plain = finding(await check(base), 'inflated-aggregate')!;
+    expect(plain.detail).not.toContain('not applied');
+  });
+
+  it('shows no total when floating totals overflow', async () => {
+    db.exec('CREATE OR REPLACE TABLE huge AS SELECT 1 AS k, 1e308::DOUBLE AS v');
+    db.exec('CREATE OR REPLACE TABLE hk AS SELECT * FROM (VALUES (1),(1)) t(k)');
+    const f = finding(await check('SELECT sum(huge.v) FROM huge JOIN hk USING (k)'), 'inflated-aggregate')!;
+    expect(f.detail).toContain('so none is shown');
+    expect(f.detail).not.toMatch(/gives \S*(inf|nan)/i);
+    expect(f.evidence!.note).toBe('Groups where the two differ, before later clauses');
   });
 
   it('inflation also works over CTEs and for COUNT and AVG', async () => {
     const r = await check('WITH big AS (SELECT * FROM orders WHERE total >= 20) SELECT count(b.order_id), avg(b.total) FROM big b JOIN payments p ON p.order_id = b.order_id');
     const titles = r.findings.filter((f) => f.code === 'inflated-aggregate').map((f) => f.title);
     expect(titles).toEqual(['count(b.order_id) counts some big rows more than once', 'avg(b.total) counts some big rows more than once']);
-    expect(r.findings.find((f) => f.title.startsWith('count'))!.detail).toContain('the query gets 4, each row once gives 3');
+    expect(r.findings.find((f) => f.title.startsWith('count'))!.detail).toContain('the joined rows give 4, each row once gives 3');
   });
 
   it('finds a WHERE that undoes a LEFT JOIN, and not one that keeps the missing rows', async () => {
@@ -337,7 +366,7 @@ describe('Codex P-140 review regressions on the real engine', () => {
 
   it('sees that a one-row side of a CROSS JOIN is repeated', async () => {
     const r = await check('SELECT sum(one.v) FROM one CROSS JOIN two');
-    expect(finding(r, 'inflated-aggregate')?.detail).toContain('the query gets 2, each row once gives 1');
+    expect(finding(r, 'inflated-aggregate')?.detail).toContain('the joined rows give 2, each row once gives 1');
     expect(finding(await check('SELECT sum(two.k) FROM one CROSS JOIN two'), 'inflated-aggregate')).toBeUndefined();
     db.exec('CREATE TABLE none(k INTEGER)');
     expect(finding(await check('SELECT sum(one.v) FROM one CROSS JOIN none'), 'inflated-aggregate')).toBeUndefined();
@@ -345,7 +374,7 @@ describe('Codex P-140 review regressions on the real engine', () => {
 
   it('compares integer totals exactly, and floating totals only within the stated tolerance', async () => {
     const r = await check('SELECT sum(big.v) FROM big JOIN bk USING (k)');
-    expect(finding(r, 'inflated-aggregate')?.detail).toContain('the query gets 1000000000002, each row once gives 1000000000001');
+    expect(finding(r, 'inflated-aggregate')?.detail).toContain('the joined rows give 1000000000002, each row once gives 1000000000001');
     db.exec('CREATE TABLE fl AS SELECT * FROM (VALUES (1,0.1::DOUBLE),(2,0.2),(3,0.3)) t(k,v)');
     db.exec('CREATE TABLE fk AS SELECT * FROM (VALUES (1),(2),(3)) t(k)');
     expect(finding(await check('SELECT sum(fl.v) FROM fl JOIN fk USING (k)'), 'inflated-aggregate')).toBeUndefined();

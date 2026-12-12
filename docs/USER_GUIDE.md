@@ -52,6 +52,8 @@ This guide covers everything the application does: version 1.1.0 and the additio
 
 That is the whole idea: Run SQL tells you the query ran, and Analyze tells you what the join did.
 
+**Try the broken revenue query** on the home page opens the split-payment trap: the broken query's result, the purchases that have two payment rows, and the corrected query, with each result's total compared with the expected one. It loads the practice shop into the folder `practice_shop` and opens worksheets of its own; your folders and worksheets are not changed.
+
 To go further, open **Practice traps** (in an empty workspace, or from the command palette) and pick a broken query. [Query checks](#query-checks) show what is wrong with it, and **The fix** opens the corrected version.
 
 ## Where your data goes
@@ -152,7 +154,7 @@ The editor speaks DuckDB SQL. It works like a database client, not a notebook:
 - **More** (the ⋯ button) has Run all statements, Copy query, Download .sql and Rename worksheet.
 - **History** lists your latest 200 Run SQL and Analyze actions with their results, while recording is on. Open an entry to reuse its SQL in a new worksheet.
 
-In the result grid, choose a column header to sort the loaded rows and see that column's statistics (values, NULLs, distinct, minimum, maximum, sum); sorting changes only what you see. Leading and trailing spaces are highlighted. **Source of row … Trace**, or a click on a row number, shows the source rows behind a result row, and marks a source row that appears more than once (so a total counts it again). When several source rows could produce the values shown, they are labelled **candidates**: the data cannot say which one it was. Rows of set operations (UNION and the like), ROLLUP or grouping sets, window functions or QUALIFY, and of an ungrouped query with LIMIT, OFFSET or DISTINCT are not traced, and neither is a query whose joins are over the pair limit or cannot be sized first.
+In the result grid, choose a column header to sort the loaded rows and see that column's statistics (values, NULLs, distinct, minimum, maximum, sum, average); sorting changes only what you see. NaN and infinities order as DuckDB orders them (`-inf`, finite values, `inf`, `nan`; NULL last). A floating-point sum and average use the finite values only and say how many were excluded; a sum that overflows is not shown. Leading and trailing spaces are highlighted. **Source of row … Trace**, or a click on a row number, shows the source rows behind a result row, and marks a source row that appears more than once (so a total counts it again). When several source rows could produce the values shown, they are labelled **candidates**: the data cannot say which one it was. Rows of set operations (UNION and the like), ROLLUP or grouping sets, window functions or QUALIFY, and of an ungrouped query with LIMIT, OFFSET or DISTINCT are not traced, and neither is a query whose joins are over the pair limit or cannot be sized first.
 
 Results show up to 1,000 rows. When a limit applies, the result says which one and how many rows were not shown. NULL and the empty string are shown differently. Long-running work can be cancelled from the toolbar, the status bar or the inspector.
 

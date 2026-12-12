@@ -78,6 +78,8 @@ export interface ChartModel {
   readonly counts: readonly SeriesCounts[];
   /** Some sums mix values that cannot be added exactly (exponent notation), so they are approximate. */
   readonly approximateSums: boolean;
+  /** Floating-point sums past the largest DOUBLE, which are left out. */
+  readonly overflowedSums?: number;
   /** Value axis: [min, max] of the ticks, and the ticks. */
   readonly domain: readonly [number, number];
   readonly ticks: readonly number[];
@@ -221,6 +223,7 @@ export function buildChart(result: BoundedResult, kind: ChartKind, sel: ChartSel
   const counts = ys.map(() => ({ nulls: 0, notNumeric: 0, nonFinite: 0, imprecise: 0, unavailable: 0 }));
   const t = result.truncation;
   let approximateSums = false;
+  let overflowedSums = 0;
 
   // Parse every loaded Y value once, counting what is skipped or inexact.
   const parsed = result.rows.map((row) =>
@@ -275,8 +278,13 @@ export function buildChart(result: BoundedResult, kind: ChartKind, sel: ChartSel
           const plotted = Number(exact);
           return { value: plotted, exact, approximate: Math.abs(plotted) > LIMIT || significantDigits(exact) > 15 };
         }
+        const total = vs.reduce((a, p) => a + p.value, 0);
+        if (!Number.isFinite(total)) {
+          overflowedSums++;
+          return { value: null, exact: null, approximate: false };
+        }
         approximateSums = true;
-        return { value: vs.reduce((a, p) => a + p.value, 0), exact: null, approximate: true };
+        return { value: total, exact: null, approximate: true };
       }),
     }));
   }
@@ -304,6 +312,7 @@ export function buildChart(result: BoundedResult, kind: ChartKind, sel: ChartSel
     droppedSeries: wanted.length - ys.length,
     counts,
     approximateSums,
+    overflowedSums,
     domain: [ticks[0] ?? lo, ticks[ticks.length - 1] ?? hi],
     ticks,
     hasValues,
@@ -327,6 +336,7 @@ export function chartNotes(m: ChartModel): string[] {
         : `Only the first ${n(m.categories.length)} of the ${rowsWord(m.totalCategories)} are drawn (limit ${MAX_CATEGORIES}).`,
     );
   }
+  if (m.overflowedSums) notes.push(`${n(m.overflowedSums)} ${m.overflowedSums === 1 ? 'sum overflows' : 'sums overflow'} the range of a DOUBLE and ${m.overflowedSums === 1 ? 'is' : 'are'} not drawn.`);
   if (m.droppedSeries > 0) notes.push(`At most ${MAX_SERIES} Y columns are drawn; ${n(m.droppedSeries)} more ${m.droppedSeries === 1 ? 'was' : 'were'} not drawn.`);
   m.series.forEach((s, i) => {
     const c = m.counts[i];

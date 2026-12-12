@@ -696,3 +696,40 @@ kbd,
     gap: 0;
   }
 }
+
+/* The revenue walkthrough (P-145): three steps and the measured total. */
+.revenue-guide {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+.revenue-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.revenue-step {
+  min-height: 32px;
+  padding: var(--space-1) var(--space-3);
+  border: var(--rule) solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.revenue-step[aria-pressed='true'] {
+  border-color: var(--action);
+  color: var(--action);
+  font-weight: 600;
+}
+.revenue-measured {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.revenue-why {
+  margin: 0;
+  color: var(--text-muted);
+}
