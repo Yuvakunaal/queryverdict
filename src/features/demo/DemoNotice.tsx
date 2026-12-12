@@ -12,7 +12,7 @@ export interface DemoNoticeProps {
 }
 
 /** The engine's first download is by far the longest part of a first visit, so it is shown. */
-function EngineWait({ download }: { readonly download: number | undefined }) {
+export function EngineWait({ download }: { readonly download: number | undefined }) {
   const downloading = download !== undefined && download < 100;
   return (
     <p className="demo-engine">

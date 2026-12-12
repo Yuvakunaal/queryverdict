@@ -74,6 +74,10 @@ export interface ColumnProfile {
   readonly stddev: string | null;
   /** Float columns: the moments and histogram use finite values only. */
   readonly finiteOnly: boolean;
+  /** Float columns: how many NaN and infinite values were left out, when it could be read. */
+  readonly nonFinite?: string | null;
+  /** Moments left out because computing them overflowed a DOUBLE. */
+  readonly overflowed?: readonly string[];
   /** Why the moments or the histogram could not be computed (the rest of the profile is valid). */
   readonly momentsError: string | null;
   readonly histogramError: string | null;
@@ -152,6 +156,17 @@ export function parseColumn(
   const topValues: TopValue[] = top.slice(0, TOP_VALUES).map((r) => ({ value: toCellText(r[0] ?? null, VALUE_CHARS), count: exact(r[1], 'value count') }));
   const groups = BigInt(distinct) + (BigInt(nulls) > 0n ? 1n : 0n);
   const m = moments?.ok ? moments.rows[0] : undefined;
+  // The inputs are finite, so a result of inf or nan is an overflow and not a statistic.
+  const overflowed: string[] = [];
+  const moment = (i: number, name: string) => {
+    const v = opt(m?.[i]);
+    if (v === null || !/^-?(inf|nan)$/i.test(v)) return v;
+    overflowed.push(name);
+    return null;
+  };
+  const mean = moment(0, 'mean');
+  const median = moment(1, 'median');
+  const stddev = moment(2, 'standard deviation');
   if (moments?.ok && (moments.rows.length !== 1 || !m || m.length !== MOMENTS_WIDTH)) throw new Error(`The moments for "${column.name}" have an unexpected shape.`);
   return {
     name: column.name,
@@ -166,10 +181,12 @@ export function parseColumn(
     max: ranged ? toCellText(opt(s[6]), VALUE_CHARS) : null,
     minLength: typeClass === 'text' ? opt(s[7]) : null,
     maxLength: typeClass === 'text' ? opt(s[8]) : null,
-    mean: opt(m?.[0]),
-    median: opt(m?.[1]),
-    stddev: opt(m?.[2]),
+    mean,
+    median,
+    stddev,
     finiteOnly: isFloatType(column.type),
+    nonFinite: isFloatType(column.type) && histogram?.ok ? (histogram.rows[0]?.[4] ?? null) : null,
+    overflowed,
     momentsError: moments && !moments.ok ? moments.error : null,
     topValues,
     topValuesCapped: groups > BigInt(topValues.length),

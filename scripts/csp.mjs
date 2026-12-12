@@ -35,3 +35,24 @@ export function basePath(env) {
 }
 
 export const BASE_PATH = basePath(process.env);
+
+/**
+ * The public address of the deployed site (`QV_PUBLIC_URL`), used only for the absolute addresses
+ * social previews need. Unset means those tags are left out: no domain is assumed. It must be an
+ * https (or http) address whose path is the base path the site is built for.
+ *
+ * @param {{ QV_PUBLIC_URL?: string | undefined }} env
+ * @param {string} [base]
+ * @returns {string | null}
+ */
+export function publicUrl(env, base = BASE_PATH) {
+  const wanted = env.QV_PUBLIC_URL;
+  if (!wanted) return null;
+  const url = URL.canParse(wanted) ? new URL(wanted) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.search || url.hash || url.username || url.password) {
+    throw new Error(`QV_PUBLIC_URL must be an address such as https://host.example${base} (got ${JSON.stringify(wanted)})`);
+  }
+  const path = url.pathname.endsWith('/') ? url.pathname : `${url.pathname}/`;
+  if (path !== base) throw new Error(`QV_PUBLIC_URL has the path ${path}, but the site is built for ${base}`);
+  return `${url.origin}${path}`;
+}

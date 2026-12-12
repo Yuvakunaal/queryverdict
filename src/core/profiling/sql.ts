@@ -127,11 +127,17 @@ export function topValuesSql(t: TableLocation, column: string, type: string): st
 export function histogramSql(t: TableLocation, column: string): string {
   const c = quoteIdent(column);
   const n = HISTOGRAM_BINS;
+  // For a range near the DOUBLE maximum the scaled width overflows; the edge is then weighted
+  // between the two ends instead, which stays finite.
+  const edge = (bin: string) => {
+    const scaled = `s.lo + (s.hi / 2 - s.lo / 2) * (2 * ${bin}) / ${n}`;
+    return `CASE WHEN isfinite(${scaled}) OR s.lo IS NULL THEN ${scaled} ELSE s.lo * (1 - ${bin} / ${n}.0) + s.hi * (${bin} / ${n}.0) END`;
+  };
   return [
     `WITH v AS (SELECT CAST(${c} AS DOUBLE) AS x FROM ${tableRef(t)} WHERE ${c} IS NOT NULL),`,
     ` s AS (SELECT min(x) FILTER (WHERE isfinite(x)) AS lo, max(x) FILTER (WHERE isfinite(x)) AS hi, count(*) FILTER (WHERE NOT isfinite(x)) AS bad FROM v),`,
     ` k AS (SELECT CASE WHEN s.hi = s.lo THEN 0 ELSE CAST(least(floor((v.x / 2 - s.lo / 2) / (s.hi / 2 - s.lo / 2) * ${n}), ${n - 1}) AS INTEGER) END AS bin FROM v CROSS JOIN s WHERE isfinite(v.x))`,
-    ` SELECT CAST(g.bin AS VARCHAR), CAST(s.lo + (s.hi / 2 - s.lo / 2) * (2 * g.bin) / ${n} AS VARCHAR), CAST(s.lo + (s.hi / 2 - s.lo / 2) * (2 * (g.bin + 1)) / ${n} AS VARCHAR), CAST(count(k.bin) AS VARCHAR), CAST(s.bad AS VARCHAR)`,
+    ` SELECT CAST(g.bin AS VARCHAR), CAST(${edge('g.bin')} AS VARCHAR), CAST(${edge('(g.bin + 1)')} AS VARCHAR), CAST(count(k.bin) AS VARCHAR), CAST(s.bad AS VARCHAR)`,
     ` FROM range(${n}) AS g(bin) CROSS JOIN s LEFT JOIN k ON k.bin = g.bin GROUP BY g.bin, s.lo, s.hi, s.bad ORDER BY g.bin`,
   ].join('');
 }

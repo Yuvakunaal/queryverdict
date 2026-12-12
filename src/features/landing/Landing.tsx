@@ -5,6 +5,8 @@ import type { ResolvedTheme } from '../../stores/uiPrefsStore';
 import { Button } from '../../ui/Button';
 import { Logo } from '../../ui/Logo';
 import { ThemeButton } from '../../ui/ThemeButton';
+import { REVENUE_EXAMPLE } from '../../demo/revenue';
+import { groupDigits } from '../results/cellFormat';
 import { Reveal, Tally } from '../../ui/motion';
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
 import { Tilt, TiltContent } from '@animate-ui/react/primitives/effects/tilt';
@@ -45,6 +47,8 @@ export const LANDING_EXAMPLE = {
 export interface LandingProps {
   /** Starts the demo (may ask for confirmation first); the button is passed for focus return. */
   readonly onTryDemo: (opener: HTMLElement) => void;
+  /** Opens the broken-revenue walkthrough (P-145). */
+  readonly onTryRevenue: () => void;
   readonly onOpenWorkspace: () => void;
   /** A demo load is in progress: Try the demo only opens the workspace. */
   readonly demoLoading: boolean;
@@ -154,6 +158,30 @@ function JoinLedger() {
         );
       })}
     </svg>
+  );
+}
+
+/**
+ * The second example, split payments (P-145): the practice trap's own figures, shown before any
+ * engine is loaded. It is not the join example beside it, and says so.
+ */
+function RevenueCard({ onTry }: { onTry(): void }) {
+  return (
+    <section className="lp-revenue" aria-labelledby="lp-revenue-title">
+      <h2 id="lp-revenue-title" className="lp-revenue-title">Or a revenue total that is wrong <span>A second example: split payments</span></h2>
+      <dl className="lp-revenue-figures">
+        <div data-tone="violation">
+          <dt>reported</dt>
+          <dd>{groupDigits(REVENUE_EXAMPLE.reported.replace(/\.00$/, ''))}</dd>
+        </div>
+        <div>
+          <dt>expected</dt>
+          <dd>{groupDigits(REVENUE_EXAMPLE.expected.replace(/\.00$/, ''))}</dd>
+        </div>
+      </dl>
+      <p>Some purchases have more than one payment row, so summing after the join counts their values more than once.</p>
+      <Button className="lp-cta" onClick={onTry}>Try the broken revenue query</Button>
+    </section>
   );
 }
 
@@ -364,7 +392,7 @@ function Fact({ icon, title, children }: { icon: ReactNode; title: string; child
  * Landing page (M13; UI_SPECIFICATION §2, DESIGN_SYSTEM §1–§4, PRD QV-UI-002). Every statement on
  * it describes the current build: no performance, capacity, browser-support or licence claim.
  */
-export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThemeChange }: LandingProps) {
+export function Landing({ onTryDemo, onTryRevenue, onOpenWorkspace, demoLoading, theme, onThemeChange }: LandingProps) {
   const tryDemo = (e: MouseEvent<HTMLButtonElement>) => onTryDemo(e.currentTarget);
   const rail = useScrollRail();
   useSectionSpy(SPY_IDS);
@@ -446,6 +474,7 @@ export function Landing({ onTryDemo, onOpenWorkspace, demoLoading, theme, onThem
                 {demoLoading ? 'The demo is loading in the workspace. ' : ''}
                 Two small synthetic tables and an example query. Nothing is uploaded.
               </p>
+              <RevenueCard onTry={onTryRevenue} />
             </div>
             {/* A slight tilt towards the pointer: the ledger is the one object on the page. */}
             <Tilt className="lp-tilt" maxTilt={2} perspective={1400}>

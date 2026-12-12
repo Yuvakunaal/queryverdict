@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readFileSync, statSync } from 'node:fs';
-import { BASE_PATH, CSP } from './scripts/csp.mjs';
+import { BASE_PATH, CSP, publicUrl } from './scripts/csp.mjs';
 
 const duckdbPkg = JSON.parse(readFileSync(new URL('./node_modules/@duckdb/duckdb-wasm/package.json', import.meta.url), 'utf8')) as { version: string };
 // Sizes of the two engine modules as the browser counts them (decompressed), for download progress.
@@ -41,9 +41,36 @@ function metaCsp(): Plugin {
   };
 }
 
+/**
+ * Social preview tags (P-145). The image and page addresses must be absolute, so they are written
+ * only when the public address is configured (QV_PUBLIC_URL).
+ */
+function socialMeta(): Plugin {
+  const site = publicUrl(process.env);
+  const og = (property: string, content: string) => ({ tag: 'meta', attrs: { property, content }, injectTo: 'head' as const });
+  return {
+    name: 'qv-social-meta',
+    transformIndexHtml: () => [
+      og('og:type', 'website'),
+      og('og:title', 'QueryVerdict · Your query passed. Did your data?'),
+      og('og:description', 'A local SQL workspace that shows which rows a join copied or dropped. Nothing is uploaded.'),
+      ...(site
+        ? [
+            og('og:url', site),
+            og('og:image', `${site}social-card.png`),
+            og('og:image:width', '1200'),
+            og('og:image:height', '630'),
+            og('og:image:alt', 'The bundled example: 8 rows in, 8 out, 2 duplicated, 2 dropped.'),
+            { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' }, injectTo: 'head' as const },
+          ]
+        : []),
+    ],
+  };
+}
+
 export default defineConfig({
   base: BASE_PATH,
-  plugins: [react(), metaCsp(), licenceFiles()],
+  plugins: [react(), metaCsp(), socialMeta(), licenceFiles()],
   define: { __DUCKDB_WASM_VERSION__: JSON.stringify(duckdbPkg.version), __DUCKDB_WASM_BYTES__: JSON.stringify(wasmBytes) },
   optimizeDeps: { exclude: ['@duckdb/duckdb-wasm'] },
   build: {

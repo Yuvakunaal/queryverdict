@@ -443,13 +443,20 @@ describe('navigation (ARCHITECTURE §6.3)', () => {
 });
 
 describe('landing page statements (M13 field 17: verified facts only)', () => {
-  const html = renderToStaticMarkup(createElement(Landing, { onTryDemo: () => undefined, onOpenWorkspace: () => undefined, demoLoading: false, theme: 'light', onThemeChange: () => undefined }));
+  const html = renderToStaticMarkup(createElement(Landing, { onTryDemo: () => undefined, onTryRevenue: () => undefined, onOpenWorkspace: () => undefined, demoLoading: false, theme: 'light', onThemeChange: () => undefined }));
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
   it('has a theme switch that names the theme it switches to', () => {
     expect(html).toContain('aria-label="Switch to dark theme"');
-    const dark = renderToStaticMarkup(createElement(Landing, { onTryDemo: () => undefined, onOpenWorkspace: () => undefined, demoLoading: false, theme: 'dark', onThemeChange: () => undefined }));
+    const dark = renderToStaticMarkup(createElement(Landing, { onTryDemo: () => undefined, onTryRevenue: () => undefined, onOpenWorkspace: () => undefined, demoLoading: false, theme: 'dark', onThemeChange: () => undefined }));
     expect(dark).toContain('aria-label="Switch to light theme"');
+  });
+
+  it('shows the revenue example before any engine loads, apart from the join example', () => {
+    expect(text).toContain('Try the broken revenue query');
+    expect(text).toContain('11,134');
+    expect(text).toContain('9,004');
+    expect(text).toContain('A second example: split payments');
   });
 
   it('carries the tagline, the two entry actions and the Supported SQL and Privacy sections', () => {

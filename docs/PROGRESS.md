@@ -6,7 +6,7 @@
 
 **Implementation (Phase 7).** Version 1.1.0 and the Query checks (P-140) are merged to `main`. Getting to the evidence (P-141), motion (P-142) and diagrams (P-143) are on `feat/analysis-discoverability`, uncommitted, awaiting independent review. The application runs locally and is not deployed; public deployment waits for browser and dataset-limit qualification (M15). Research spikes remain under `spikes/`; the Replit prototype folder `Query-Verdict-by-replit/` is git-ignored and must not be committed.
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 
 ## Status summary
 
@@ -22,6 +22,18 @@ Last updated: 2026-12-11
 | Not verified | Native Safari, screen readers, real 200 % zoom, Firefox axe (P-083) |
 
 ## Log
+
+### 2026-12-12: Launch correctness and the revenue walkthrough (P-145, Claude Code)
+
+Branch `fix/launch-correctness`, from `main` at `6c9e3af`. All reported problems reproduced or confirmed in the code first.
+
+- **Aggregate evidence:** Query checks said "the query gets 140" where HAVING or LIMIT left 100. The figures are now worded as measured on the joined rows before later clauses, which are named.
+- **Non-finite DOUBLEs:** the grid read `inf` and `-inf` as unreadable, so sorting and min/max were wrong. Sums and averages now state how many values were excluded. The profiler no longer shows an overflowed mean or `inf` histogram edges, and overflowed chart sums are not drawn.
+- **Preflight:** `check-host.mjs` now reads every file the app needs and rejects fallback pages, wrong types and altered extensions. Favicon, social card, `QV_PUBLIC_URL`.
+- **Revenue walkthrough:** on the home page and in the workspace, reusing the practice trap (11,134 reported, 9,004 expected, 40 purchases paid in two parts, verified on the engine).
+- **Stale claims:** the documents no longer describe a deploy workflow that does not exist.
+
+Verification (local, macOS): typecheck, lint and boundaries (`npx eslint src harness scripts tests`), repo check, notices, `npm audit --omit=dev` (0), Vitest 1064/1064, Python oracle 10/10, demo fixtures, both production builds and artifact checks. Full Playwright run in three browsers: 1172 passed, 4 failed, 12 skipped (48.5 min). The 4 were the two request-allowlist tests (Chromium, Firefox), which did not list the new `favicon.svg`; with that one file added, those specs passed 30/30. Not verified: a real host, real Safari, screen readers, 200 % zoom, social preview rendering on any platform.
 
 ### 2026-11-25: Project initialisation (Claude Code)
 
@@ -890,7 +902,7 @@ Branch `fix/deploy-base-and-first-run`; decision P-144.
 ## Next steps
 
 1. Maintainer: confirm or reject the Commons Clause dependency (P-142).
-1. Independent review of P-141 to P-144 (Codex); P-141 to P-143 were merged (pull request #21) before one.
+1. Independent review of P-141 to P-145 (Codex); P-141 to P-143 were merged (pull request #21) before one.
 1. After the first deployment: `node scripts/check-host.mjs <address>`, and try the demo there with an empty cache.
 2. Maintainer: release decision for the unreleased changes (the [release checklist](RELEASE_CHECKLIST.md); the `v1.0.0` and `v1.1.0` tags are also still to be created if wanted).
 3. Maintainer decisions still recorded as open or provisional in [DECISIONS.md](DECISIONS.md) and [SPEC_AMENDMENTS.md](SPEC_AMENDMENTS.md).

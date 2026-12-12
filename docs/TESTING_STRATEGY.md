@@ -144,7 +144,7 @@ A browser is listed as supported only after the full release checklist passes on
 
 ### 5.13 GitHub Pages deployment verification
 
-After every deployment (manual dispatch until releases are automated): load the real project URL in a clean profile; verify asset paths under the subpath, MIME types for `.wasm` and workers, first-load bytes and time, engine boot with verified lockdown, demo, import, Run SQL, Verdict, and the network capture of §5.9 on the deployed origin. Results recorded in `docs/qualification/`. **No deployment happens before the licence and notices gate (AM-022).**
+There is no deploy workflow yet; the maintainer deploys by hand. After every deployment: load the real project URL in a clean profile; verify asset paths under the subpath, MIME types for `.wasm` and workers, first-load bytes and time, engine boot with verified lockdown, demo, import, Run SQL, Verdict, and the network capture of §5.9 on the deployed origin. Results recorded in `docs/qualification/`. **No deployment happens before the licence and notices gate (AM-022).**
 
 ## 6. End-to-end user flows
 
@@ -174,7 +174,7 @@ UI_SPECIFICATION §8 acceptance UX-001 … UX-007, automated where possible agai
 | `build` | PR | production + harness builds, `check-artifact`, notices inventory, extension hash check | yes |
 | `browser` | PR | Playwright harness + production suites on Chromium, Firefox, WebKit (Linux) | yes (Chromium); Firefox/WebKit advisory until M02 qualifies them, then required |
 | `a11y` | PR touching UI | axe suite | yes once M01 shell exists |
-| `deploy` | manual dispatch (maintainer) | build + `actions/upload-pages-artifact` + `actions/deploy-pages` + post-deploy smoke | not a merge check; gated on AM-022 |
+| `deploy` (proposed, not in the repository) | manual dispatch (maintainer) | build + `actions/upload-pages-artifact` + `actions/deploy-pages` + post-deploy smoke | not a merge check; gated on AM-022 |
 
 Standard GitHub-hosted runners are free for public repositories (ARCHITECTURE §24 V1). Merge order stays: implementer verification → Codex review → required CI → maintainer merge (P-011).
 

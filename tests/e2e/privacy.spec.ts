@@ -5,7 +5,7 @@ import { CSP } from '../../scripts/csp.mjs';
 import { APP, HARNESS, captureRequests, startListener, WORKSPACE } from './helpers';
 
 /** The only requests the app may make: the page, its hashed assets and the vendored engine extensions. */
-const STATIC_ASSET = /^http:\/\/127\.0\.0\.1:4173\/queryverdict\/(?:|index\.html|assets\/[A-Za-z0-9._-]+\.(?:js|css|wasm)|duckdb-ext\/v1\.5\.4\/wasm_(?:eh|mvp)\/(?:json|parquet)\.duckdb_extension\.wasm)$/;
+const STATIC_ASSET = /^http:\/\/127\.0\.0\.1:4173\/queryverdict\/(?:|index\.html|favicon\.svg|assets\/[A-Za-z0-9._-]+\.(?:js|css|wasm)|duckdb-ext\/v1\.5\.4\/wasm_(?:eh|mvp)\/(?:json|parquet)\.duckdb_extension\.wasm)$/;
 
 /**
  * Tries an inline script and a cross-origin image request from the page. Returns whether the

@@ -127,7 +127,10 @@ function SortableGrid({ result, caption, onDetail, onTrace }: { result: BoundedR
           <p className="result-stats">
             <strong>{result.columns[column]?.name}</strong>: {n(stats.values)} values, {n(stats.nulls)} NULL, {n(stats.distinct)} distinct
             {stats.min !== null ? <>, min <span className="mono">{stats.min}</span>, max <span className="mono">{stats.max}</span></> : null}
-            {stats.sum !== null ? <>, sum <span className="mono">{stats.approximate ? '≈ ' : ''}{stats.sum}</span>, average <span className="mono">≈ {stats.average}</span></> : null}
+            {stats.sum !== null ? <>, {stats.nonFinite ? 'sum of finite values' : 'sum'} <span className="mono">{stats.approximate ? '≈ ' : ''}{stats.sum}</span></> : null}
+            {stats.average !== null ? <>, {stats.nonFinite ? 'average of finite values' : 'average'} <span className="mono">≈ {stats.average}</span></> : null}
+            {stats.nonFinite ? `, ${n(stats.nonFinite)} NaN or infinite ${stats.nonFinite === 1 ? 'value' : 'values'} excluded from ${stats.nonFinite === stats.values ? 'every value, so there is no sum or average' : 'sum and average'}` : null}
+            {stats.overflow ? ', no sum: it overflows the range of a DOUBLE' : null}
             <span className="muted"> · {partial ? 'loaded rows only' : 'all rows'}{stats.incomplete ? ', cut values left out' : ''}</span>
           </p>
         ) : (

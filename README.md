@@ -42,6 +42,7 @@ npm run build && npm run preview
 Open <http://127.0.0.1:4173/queryverdict/>, then try one of these:
 
 - **Try the demo:** two small tables and a join whose row count looks right and is not. It is run and analyzed for you: 8 rows in, 8 rows out, 2 duplicated, 2 dropped.
+- **Try the broken revenue query:** a split-payment join that reports 11,134 where 9,004 is expected, with the duplicated purchases and the corrected query one click away.
 - **Practice traps:** eleven common mistakes, each as a broken query beside its fix.
 - **+ Import:** your own CSV, TSV, JSON, NDJSON or Parquet files, or pasted rows.
 
@@ -175,7 +176,11 @@ After deploying, check the real address:
 node scripts/check-host.mjs https://your-site.example/
 ```
 
-It fails if a file is missing or the engine is sent uncompressed. The engine is about 36 MB, or 8 MB compressed, so compression decides how long a first visit takes.
+It reads the page, its scripts and styles, both engine WebAssembly files and workers, the four pinned extensions, the licence, the notices and the favicon. It fails when one is missing or answered with an HTML fallback page, has the wrong content type, an extension differs from its pinned hash, or a script, style or engine file is sent uncompressed. It reads files only: **it does not run the app**, so also run both examples in a browser on the deployed site.
+
+The engine is about 36 MB, or 8 MB compressed, so compression decides how long a first visit takes.
+
+For social previews, give the public address at build time: `QV_PUBLIC_URL=https://your-site.example/ npm run build` (its path must be the base path). Without it, no absolute social image address is written. The card is drawn by `node scripts/social-card.mjs`.
 
 ## Project structure
 

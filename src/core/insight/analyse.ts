@@ -2,7 +2,7 @@
 // derived tables, joins, WHERE, grouping, HAVING, QUALIFY, DISTINCT, set operations and LIMIT) and
 // measures every step with DuckDB. Anything that cannot be measured is listed as not checked.
 import { quoteIdent, sqlText } from '../verdict/probes';
-import { checkGroups, checkInflation, checkSkippedNulls, groupExpressions, hasGrouping } from './aggregateChecks';
+import { checkGroups, checkInflation, checkSkippedNulls, groupExpressions, hasGrouping, laterClauses } from './aggregateChecks';
 import { Collector, num, plural } from './collector';
 import { checkCasts, checkNullTraps, checkWhere } from './filterChecks';
 import { checkJoin, type JoinOutcome } from './joinChecks';
@@ -256,7 +256,7 @@ export async function analyseScope(c: Collector, node: Node, ctes: readonly CteE
       then(lastStep);
       c.covered('rows in and groups out of every grouping');
       await checkGroups(c, from, where, groups, visible, lastStep);
-      await checkInflation(c, bare, from, where, groups, sources, visible, aggregates, multiplied, lastStep);
+      await checkInflation(c, bare, from, where, groups, sources, visible, aggregates, multiplied, lastStep, laterClauses(bare));
       await checkSkippedNulls(c, bare, from, where, aggregates, visible, lastStep);
       current = out;
     }

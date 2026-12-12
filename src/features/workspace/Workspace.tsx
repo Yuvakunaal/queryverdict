@@ -19,6 +19,9 @@ import { answerFor } from '../verdict/answer';
 import type { DemoStore } from '../../stores/demoStore';
 import { DemoPanel } from '../demo/DemoPanel';
 import { DemoGuide } from '../demo/DemoGuide';
+import { RevenueGuide } from '../demo/RevenueGuide';
+import { REVENUE_STEPS } from '../../demo/revenue';
+import type { Walkthrough } from '../../app/walkthrough';
 import { demoQuery } from '../../demo/demo';
 import type { Studio } from '../../app/studio';
 import { WorksheetTabs } from '../studio/WorksheetTabs';
@@ -104,6 +107,8 @@ export interface WorkspaceProps {
   readonly focusEditorRef?: MutableRefObject<(() => void) | null>;
   /** The bundled demo (M13): its load state and the request to load it (which may ask first). */
   readonly demo: DemoStore;
+  /** The revenue walkthrough (P-145). */
+  readonly walkthrough: Walkthrough;
   readonly onLoadDemo: (opener: HTMLElement) => void;
   /** Worksheets, history, messages and the Studio's view state (P-126). */
   readonly studio: Studio;
@@ -112,7 +117,7 @@ export interface WorkspaceProps {
   readonly onShareInvestigation?: (opener: HTMLElement) => void;
 }
 
-export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo, studio, views = {}, onShareInvestigation }: WorkspaceProps) {
+export function Workspace({ runtime, workspace, focusEditorRef, demo, walkthrough, onLoadDemo, studio, views = {}, onShareInvestigation }: WorkspaceProps) {
   const ui = useSyncExternalStore(studio.ui.subscribe, studio.ui.getSnapshot);
   const sheets = useSyncExternalStore(studio.worksheets.subscribe, studio.worksheets.getSnapshot);
   const [renameId, setRenameId] = useState<string | null>(null);
@@ -299,6 +304,14 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
     setNarrowView('verdict');
   }
   const [dismissedTour, setDismissedTour] = useState<number | null>(null);
+  // The revenue walkthrough (P-145): each step opens on its result, on narrow screens too.
+  const walk = useSyncExternalStore(walkthrough.subscribe, walkthrough.getSnapshot);
+  const walkSeq = walk.status === 'open' ? walk.seq : null;
+  const [shownWalk, setShownWalk] = useState<number | null>(null);
+  if (walkSeq !== null && walkSeq !== shownWalk) {
+    setShownWalk(walkSeq);
+    setNarrowView('results');
+  }
   const outputView: OutputView = narrow && narrowView !== 'editor' ? narrowView : state.output;
   // Narrow screens keep the editor and its trigger in view, so the latest action's notice is shown
   // beside the actions instead of in a hidden output view.
@@ -472,6 +485,15 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
     </section>
   );
 
+  // Beside the revenue walkthrough while one of its statements is in the editor.
+  const revenueGuide =
+    walk.status === 'open' && state.sql === REVENUE_STEPS[walk.step].sql && (outputView === 'results' || outputView === 'checks')
+      ? <RevenueGuide step={walk.step} query={query.state} checksShown={outputView === 'checks'} onStep={walkthrough.open} announce={runtime.announcer.announce} onChecks={() => selectOutput('checks')} onDismiss={() => {
+          walkthrough.dismiss();
+          requestAnimationFrame(() => document.getElementById(OUTPUT_VIEW_ID)?.focus());
+        }} />
+      : null;
+
   // Beside the example while its current Verdict is on screen; editing the query removes it.
   const guide =
     tourSeq !== null && tourSeq !== dismissedTour && demoPresent && demoState.status === 'loaded' && state.sql === demoQuery(demoState.tables) && reportView.current && reportView.report?.join?.stats && (outputView === 'results' || outputView === 'verdict' || outputView === 'checks')
@@ -502,6 +524,7 @@ export function Workspace({ runtime, workspace, focusEditorRef, demo, onLoadDemo
       {/* Focusable, so keyboard users can always move from the tab into its panel (APG Tabs). */}
       {/* Using the output (reading, scrolling, typing in it) keeps the view where it is (P-141). */}
       <div role="tabpanel" id={OUTPUT_VIEW_ID} aria-labelledby={labelTab} className="output-body" tabIndex={0} onPointerDownCapture={() => studio.handoff?.hold()} onKeyDownCapture={() => studio.handoff?.hold()} onWheelCapture={() => studio.handoff?.hold()}>
+        {revenueGuide}
         {guide}
         {outputView === 'results' ? (
           <ResultsPanel state={query.state} getStarted={showDemoPanel ? demoPanel : explorer.getStarted} {...(studio.checks ? { onTrace: traceRow } : {})} />

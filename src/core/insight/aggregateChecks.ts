@@ -1,12 +1,13 @@
 // Grouping checks: rows into groups, HAVING, groups that differ only by case or spaces, and
 // aggregates inflated by a join. Inflation is measured exactly: the same aggregate is recomputed
 // counting every source row (identified by DuckDB's rowid, or a row number for a CTE or derived
-// table) once per group.
+// table) once per group. Both figures are taken from the joined rows that reach the grouping, so
+// they are the query's own totals only when nothing later changes them; the wording says so.
 import { num, plural, type Collector } from './collector';
 import { cut, joins, type CteEntry } from './probe';
 import { replace } from './filterChecks';
 import { isTextType, sourcesIn, type Source } from './sources';
-import { asArray, asNode, clone, fill, shapeOf, str, walkExpr, type Node } from './tree';
+import { asArray, asNode, clone, fill, modifier, shapeOf, str, walkExpr, type Node } from './tree';
 import type { Table } from './types';
 
 const INFLATABLE = new Set(['sum', 'count', 'avg', 'mean']);
@@ -105,8 +106,23 @@ export async function checkSkippedNulls(c: Collector, node: Node, from: Node, wh
   }
 }
 
-/** Recomputes each SUM, COUNT and AVG counting every source row once per group. */
-export async function checkInflation(c: Collector, node: Node, from: Node, where: Node | null, groups: readonly Node[], sources: readonly Source[], ctes: readonly CteEntry[], aggregates: ReadonlySet<string>, multiplied: ReadonlySet<string>, step: string): Promise<void> {
+/** The clauses that run after grouping and can drop or change what these checks measured. */
+export function laterClauses(node: Node): string[] {
+  return [
+    ...(asNode(node.having) ? ['HAVING'] : []),
+    ...(asNode(node.qualify) ? ['QUALIFY'] : []),
+    ...(modifier(node, 'DISTINCT_MODIFIER') ? ['DISTINCT'] : []),
+    ...(modifier(node, 'LIMIT_MODIFIER') || modifier(node, 'LIMIT_PERCENT_MODIFIER') ? ['LIMIT'] : []),
+  ];
+}
+
+const NOT_FINITE = /^[-+]?(inf|infinity|nan)$/i;
+
+/**
+ * Recomputes each SUM, COUNT and AVG counting every source row once per group. `later` names the
+ * clauses of this SELECT that run after the measured rows.
+ */
+export async function checkInflation(c: Collector, node: Node, from: Node, where: Node | null, groups: readonly Node[], sources: readonly Source[], ctes: readonly CteEntry[], aggregates: ReadonlySet<string>, multiplied: ReadonlySet<string>, step: string, later: readonly string[] = []): Promise<void> {
   if (!joins(from).length) return;
   const { probe } = c;
   if (asArray(node.group_sets).length > 1) {
@@ -206,15 +222,17 @@ export async function checkInflation(c: Collector, node: Node, from: Node, where
       c.covered(`${text} recomputed with each ${source.name || source.alias} row counted once${floating ? ' (floating point compared within 1 part in 10^12)' : ''}`);
       if (!hit || hit === '0') return;
       const what = source.name || source.alias;
-      const columns = [...(await Promise.all(groups.map((x) => probe.text(x, 40)))), 'Your query', `Each ${what} row once`];
+      const columns = [...(await Promise.all(groups.map((x) => probe.text(x, 40)))), 'Joined rows', `Each ${what} row once`];
+      // A total that is not a finite number (NaN, infinity, overflow) is not reported as a total.
+      const totals = summable && naive !== null && dedup !== null && !NOT_FINITE.test(naive!) && !NOT_FINITE.test(dedup!);
       const select = [...g.map((x) => cut(`p.${x}`)), 'CAST(p.n AS VARCHAR)', 'CAST(p.d AS VARCHAR)'].join(', ');
-      const rowsTable: Table | undefined = await c.table(async () => `${base} SELECT ${select} FROM (${pairs}) AS p WHERE ${differs} ORDER BY abs(coalesce(TRY_CAST(p.n AS DOUBLE), 0) - coalesce(TRY_CAST(p.d AS DOUBLE), 0)) DESC`, columns, summable && naive !== null && dedup !== null ? `All groups together: your query ${naive}, counting each ${what} row once ${dedup}` : 'Groups where the two differ');
-      const ratio = summable && naive && dedup ? Number(naive) / Number(dedup) : null;
+      const rowsTable: Table | undefined = await c.table(async () => `${base} SELECT ${select} FROM (${pairs}) AS p WHERE ${differs} ORDER BY abs(coalesce(TRY_CAST(p.n AS DOUBLE), 0) - coalesce(TRY_CAST(p.d AS DOUBLE), 0)) DESC`, columns, totals ? `Every group added up, before later clauses: joined rows ${naive}, each ${what} row once ${dedup}` : 'Groups where the two differ, before later clauses');
+      const ratio = totals ? Number(naive) / Number(dedup) : null;
       const times = ratio && Number.isFinite(ratio) && ratio > 1 ? (ratio < 1.095 ? ` (${((ratio - 1) * 100).toFixed(1)}% higher)` : ` (${ratio.toFixed(2)}× as much)`) : '';
       c.find({
         code: 'inflated-aggregate', category: 'suspicious', step,
         title: `${text} counts some ${what} rows more than once`,
-        detail: `A join repeats ${what} rows before ${agg.toUpperCase()} runs. ${num(hit)} of ${num(totalGroups ?? '0')} group(s) differ from counting each ${what} row once${summable && naive !== null && dedup !== null ? `: the query gets ${naive}, each row once gives ${dedup}${times}` : ''}.`,
+        detail: `A join repeats ${what} rows before ${agg.toUpperCase()} runs. Measured on the joined rows that reach the grouping (after WHERE): ${num(hit)} of ${num(totalGroups ?? '0')} group(s) differ from counting each ${what} row once.${totals ? ` Added up over every group, the joined rows give ${naive}, each row once gives ${dedup}${times}.` : summable ? ' The totals are not finite numbers (NaN, infinity or overflow), so none is shown.' : ''}${later.length ? ` ${later.join(' and ')} ${later.length === 1 ? 'is' : 'are'} not applied to these figures, so the result can hold different groups and a different total.` : ''}`,
         suggestion: `Summarise ${what} before joining, or filter with EXISTS instead of joining when you only need to test for a match.`,
         ...(rowsTable ? { evidence: rowsTable } : {}),
       });

@@ -18,6 +18,8 @@ import type { EngineRuntime } from './bootstrap';
 import { ErrorBoundary } from './ErrorBoundary';
 import { SettingsDialog } from './SettingsDialog';
 import { Landing, LANDING_TITLE_ID } from '../features/landing/Landing';
+import { RevenueNotice } from '../features/demo/RevenueNotice';
+import { practiceWalkthrough } from './walkthrough';
 import { DocsPage, DOCS_TITLE_ID } from '../features/docs/DocsPage';
 import { DemoDialog } from '../features/demo/DemoDialog';
 import { DemoNotice } from '../features/demo/DemoNotice';
@@ -143,6 +145,15 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
     },
   }), []);
   const demoLoading = demoState.status === 'loading' || demoState.status === 'cancelling';
+  // The broken-revenue walkthrough (P-145): the split-payment practice trap, from the landing page.
+  const [walkthrough] = useState(() => practiceWalkthrough(runtime, studio, workspace));
+  const walk = useSyncExternalStore(walkthrough.subscribe, walkthrough.getSnapshot);
+  const openRevenue = useCallback(() => {
+    workspace.setVerdictDetail(false);
+    workspace.setOutput('results');
+    navigation.go('workspace');
+    walkthrough.open('broken');
+  }, [navigation, walkthrough, workspace]);
   const startDemo = useCallback(() => {
     setImpact(null);
     workspace.setVerdictDetail(false);
@@ -254,7 +265,7 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
     <MotionRoot still={motion === 'off'}>
     {caseLink.viewer}
     {view === 'docs' ? <DocsPage theme={resolvedTheme} onThemeChange={prefs.setTheme} onOpenWorkspace={() => navigation.go('workspace')} /> : null}
-    {view === 'landing' ? <Landing onTryDemo={(opener) => requestDemo(opener, true)} onOpenWorkspace={() => navigation.go('workspace')} demoLoading={demoLoading} theme={resolvedTheme} onThemeChange={prefs.setTheme} /> : null}
+    {view === 'landing' ? <Landing onTryDemo={(opener) => requestDemo(opener, true)} onTryRevenue={openRevenue} onOpenWorkspace={() => navigation.go('workspace')} demoLoading={demoLoading} theme={resolvedTheme} onThemeChange={prefs.setTheme} /> : null}
     {entered ? (
     <SettingsContext.Provider value={settings}>
     <DialogSuspendContext.Provider value={view !== 'workspace'}>
@@ -315,13 +326,14 @@ export function App({ prefs, runtime, workspace, navigation, demo, studio, setti
       </header>
       <RecoveryNotice view={recovery} engine={engine.state} entries={entries} registry={runtime.datasets.registry} recovery={runtime.recovery} announcer={runtime.announcer} onRetry={() => runtime.start()} />
       <DemoNotice state={demoState} engine={engine} demo={demo} onLoadAgain={(opener) => requestDemo(opener, demoState.status !== 'idle' && demoState.tour === true)} />
+      <RevenueNotice state={walk} engine={engine} onRetry={walkthrough.open} onDismiss={walkthrough.dismiss} />
       {caseLink.banner}
       <div className="st-body">
         <ActivityBar isActive={isActivityActive} onActivity={onActivity} />
         <main id="workspace" tabIndex={-1} className="app-main">
           <ErrorBoundary label="Workspace content">
             <h1 className="visually-hidden">SQL workspace</h1>
-            <Workspace runtime={runtime} workspace={workspace} focusEditorRef={focusEditor} demo={demo} onLoadDemo={requestDemo} studio={studio} views={views.views} onShareInvestigation={caseLink.shareInvestigation} />
+            <Workspace runtime={runtime} workspace={workspace} focusEditorRef={focusEditor} demo={demo} walkthrough={walkthrough} onLoadDemo={requestDemo} studio={studio} views={views.views} onShareInvestigation={caseLink.shareInvestigation} />
           </ErrorBoundary>
         </main>
         {ui.inspector && !narrow ? (

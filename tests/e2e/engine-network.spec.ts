@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { HARNESS, captureRequests, startListener, WORKSPACE } from './helpers';
 
-const ALLOWED = /^http:\/\/127\.0\.0\.1:417[34]\/queryverdict\/(?:|index\.html|\?[a-z=-]*|assets\/[A-Za-z0-9._-]+\.(?:js|css|wasm)|duckdb-ext\/v1\.5\.4\/wasm_(?:eh|mvp)\/(?:json|parquet)\.duckdb_extension\.wasm)$/;
+const ALLOWED = /^http:\/\/127\.0\.0\.1:417[34]\/queryverdict\/(?:|index\.html|favicon\.svg|\?[a-z=-]*|assets\/[A-Za-z0-9._-]+\.(?:js|css|wasm)|duckdb-ext\/v1\.5\.4\/wasm_(?:eh|mvp)\/(?:json|parquet)\.duckdb_extension\.wasm)$/;
 
 test('production page: engine reaches ready with only same-origin static requests', async ({ page, context }) => {
   const requests = captureRequests(context);
